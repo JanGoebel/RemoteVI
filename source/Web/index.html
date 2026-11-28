@@ -364,18 +364,31 @@ class RemoteViClient {
       if (typeof ev.data === 'string') this.onText(ev.data);
       else this.onFrame(ev.data, ws);
     };
-    ws.onclose = () => {
+    ws.onclose = async () => {
       if (this.ws !== ws) return;
       this.resetSession();
-      const retry = `retrying in ${(this.backoff / 1000).toFixed(1)} s`;
-      // The server answers a missing or wrong token with 403, which a browser reports as a plain close.
+      const delay = this.backoff;
+      this.backoff = Math.min(this.backoff * 2, 5000);
+      const retry = `retrying in ${(delay / 1000).toFixed(1)} s`;
       const why = opened ? 'Disconnected'
         : !token ? 'This link has no access token (?t=...): open the full link of the share'
-          : 'Not connected: the access token is wrong, or the share has stopped';
+          : await this.refusedWhy();
+      if (this.ws !== ws) return;
       this.setStatus('offline', `${why}, ${retry}`);
-      setTimeout(() => this.connect(), this.backoff);
-      this.backoff = Math.min(this.backoff * 2, 5000);
+      setTimeout(() => this.connect(), delay);
     };
+  }
+
+  /** A browser reports a refused WebSocket upgrade as a plain close, whatever the status. The page itself is served
+   *  with the same token check, so asking for it tells the reasons apart: 403 the token, 200 a full share (503 on
+   *  the upgrade: it takes 8 browsers at a time), no answer a share that has stopped. */
+  async refusedWhy() {
+    try {
+      const r = await fetch(location.href, { cache: 'no-store' });
+      if (r.status === 403) return 'Not connected: the access token is wrong (open the full link of the share)';
+      if (r.ok) return 'Not connected: the share is full (it takes 8 browsers at a time)';
+    } catch { /* no answer */ }
+    return 'Not connected: the share has stopped or cannot be reached';
   }
 
   send(line) {

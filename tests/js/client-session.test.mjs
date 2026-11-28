@@ -39,7 +39,7 @@ class El {
   set innerHTML(_) {}
 }
 
-function load() {
+function load(opts = {}) {
   const els = new Map();
   const byId = (id) => { if (!els.has(id)) els.set(id, new El()); return els.get(id); };
   const sockets = [];
@@ -76,6 +76,7 @@ function load() {
       const b = { close() {} }; bitmaps.push(b); return b;
     },
     URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
+    fetch: async () => { if (opts.page === null) throw new TypeError('Failed to fetch'); return { status: opts.page ?? 200, ok: (opts.page ?? 200) === 200 }; },
     URLSearchParams, Blob, Option: class { constructor(t, v) { this.text = t; this.value = v; } }, WebSocket: FakeWebSocket,
     performance, navigator: {}, innerWidth: 1280, innerHeight: 800, console: { log() {}, error() {}, warn() {} },
     addEventListener: (t, f) => (winListeners[t] ??= []).push(f),
@@ -144,6 +145,18 @@ test('client: a frame that cannot be painted starts a new connection instead of 
   assert.equal(ws.readyState, 3, 'the broken session is closed');
   timers.at(-1).f();
   assert.equal(sockets.length, 2, 'and a new one is opened, whose first frame is whole');
+});
+
+test('client: a refused connection says why - a full share, a wrong token or a stopped share', async () => {
+  for (const [page, want] of [[200, /share is full/], [403, /access token is wrong/], [null, /stopped or cannot be reached/]]) {
+    const { byId, sockets, timers } = load({ page });
+    sockets[0].close();       // never opened: the upgrade was refused
+    await settle();
+    assert.match(byId('status').textContent, want, `page answer ${page}`);
+    assert.match(byId('status').textContent, /retrying in 0\.3 s/);
+    timers.at(-1).f();
+    assert.equal(sockets.length, 2, 'and it tries again');
+  }
 });
 
 test('client: Shift and Ctrl held when the page loses the keyboard are released in LabVIEW', () => {

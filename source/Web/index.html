@@ -212,6 +212,7 @@ const VK = {
   F1: [0x70, 0], F2: [0x71, 0], F3: [0x72, 0], F4: [0x73, 0], F5: [0x74, 0], F6: [0x75, 0],
   F7: [0x76, 0], F8: [0x77, 0], F9: [0x78, 0], F10: [0x79, 0], F11: [0x7A, 0], F12: [0x7B, 0],
 };
+const MODIFIER_VKS = new Set([0x10, 0x11]);   // VK_SHIFT, VK_CONTROL: the server keeps them held until their key-up
 
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 const ZOOM_MIN = 0.1;
@@ -1046,6 +1047,7 @@ class RemoteViClient {
     const vk = VK[e.code];
     if (vk) {
       e.preventDefault();
+      if (MODIFIER_VKS.has(vk[0])) this.heldMods.add(e.code);
       this.send(`k ${WM.KEYDOWN} ${vk[0]} ${keyLParam(vk[1], false)}`);
     } else if (e.key.length === 1 && !e.altKey && !e.metaKey) {
       e.preventDefault();
@@ -1063,8 +1065,19 @@ class RemoteViClient {
     const vk = VK[e.code];
     if (vk) {
       e.preventDefault();
+      this.heldMods.delete(e.code);
       this.send(`k ${WM.KEYUP} ${vk[0]} ${keyLParam(vk[1], true)}`);
     }
+  }
+
+  /** The page lost the keyboard (Alt+Tab, Ctrl+Tab, a click outside the browser): the key-up of a Shift or Ctrl
+   *  held now goes elsewhere, and the server would keep that modifier pressed in LabVIEW for the next keys. */
+  releaseMods() {
+    for (const code of this.heldMods) {
+      const vk = VK[code];
+      this.send(`k ${WM.KEYUP} ${vk[0]} ${keyLParam(vk[1], true)}`);
+    }
+    this.heldMods.clear();
   }
 
   // On-screen keyboard (touch devices): a hidden input collects what is typed.
@@ -1072,6 +1085,9 @@ class RemoteViClient {
   // from input events and only named keys from keydown.
   bindKeyboard() {
     const k = this.kbd;
+    this.heldMods = new Set();        // KeyboardEvent.code of the Shift and Ctrl keys held down
+    window.addEventListener('blur', () => this.releaseMods());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseMods(); });
     document.getElementById('kbd-btn').addEventListener('click', () => {
       k.value = '';
       k.focus();

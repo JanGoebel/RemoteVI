@@ -146,6 +146,27 @@ test('client: a frame that cannot be painted starts a new connection instead of 
   assert.equal(sockets.length, 2, 'and a new one is opened, whose first frame is whole');
 });
 
+test('client: Shift and Ctrl held when the page loses the keyboard are released in LabVIEW', () => {
+  const { byId, sockets, g, fireWindow, fireDocument } = load();
+  const ws = sockets[0];
+  ws.open();
+  const panel = byId('panel');
+  const down = (code, k) => panel.listeners.keydown.forEach((f) => f(key('keydown', code, k)));
+  const up = (code, k) => panel.listeners.keyup.forEach((f) => f(key('keyup', code, k)));
+  down('ShiftLeft', 'Shift');
+  down('ControlRight', 'Control');
+  up('ShiftLeft', 'Shift');
+  assert.deepEqual(ws.sent, ['k 256 16 1', 'k 256 17 16777217', 'k 257 16 3221225473']);
+  fireWindow('blur');      // Ctrl+Tab: the key-up of Ctrl goes to the other tab
+  assert.deepEqual(ws.sent.slice(3), ['k 257 17 3238002689'], 'the Ctrl still held is released, Shift is not sent again');
+  fireWindow('blur');
+  assert.equal(ws.sent.length, 4, 'nothing is held any more');
+  down('ShiftRight', 'Shift');
+  g.document.hidden = true;
+  fireDocument('visibilitychange');
+  assert.deepEqual(ws.sent.slice(4), ['k 256 16 1', 'k 257 16 3221225473'], 'a tab that is hidden releases them too');
+});
+
 test('client: a frame of the old connection painted after a reconnect is not acked on the new one', async () => {
   const { sockets, timers } = load();
   const ws = sockets[0];

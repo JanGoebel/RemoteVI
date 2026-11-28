@@ -37,7 +37,7 @@ client                                   server
   │  ◄──────────────── FRAME seq 2 …       │  only what changed
 ```
 
-There is no handshake beyond the WebSocket upgrade. A client may send input as soon as the socket is open.
+There is no handshake beyond the WebSocket upgrade. A client may send input as soon as the socket is open. Every session starts from nothing: a new session gets an OVERLAY only while a popup is open, so a client drops what the previous session showed (popups, windows, tips, splitter bars) when that one ends, and acks a frame only on the session it came from.
 
 ## 3. Server → client
 

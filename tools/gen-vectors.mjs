@@ -19,7 +19,7 @@ import { encodeFrame, encodeOverlay, encodeWindowFrame, parseInput, mouseLParam,
 import { translateInput, trackModifiers } from './lib/input.mjs';
 import { statusConvert, statusText, formatDuration } from './lib/status.mjs';
 import { windowRows, renderRow, landingPage, nextFreePort, parseArgs } from './lib/server-app.mjs';
-import { acceptKey, encodeServerFrame } from './lib/websocket.mjs';
+import { acceptKey, encodeServerFrame, keepAlive } from './lib/websocket.mjs';
 import { LIMITS, tokenOk } from './lib/http.mjs';
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../tests/vectors');
@@ -76,6 +76,12 @@ function websocketVectors() {
       { name: 'binary 65536 bytes header', opcode: 2, payloadLength: 65536, header: '827f0000000000010000' },
       { name: 'close 1000', opcode: 8, payload: '03e8', frame: '880203e8' },
     ],
+    keepAliveDescription: 'Keep-alive (protocol section 5): silentMs since any byte of the client arrived, sincePingMs since its last ping (a new client counts as heard and pinged when first seen) -> ping it now, or close it. The ping is the server frame 8900 (opcode 9, empty).',
+    keepAlive: [
+      [0, 0], [14999, 60000], [15000, 15000], [15000, 14999], [20000, 4000], [30000, 15000], [44999, 15000],
+      [45000, 0], [45000, 45000], [120000, 120000],
+    ].map(([silentMs, sincePingMs]) => ({ silentMs, sincePingMs, ...keepAlive(silentMs, sincePingMs) })),
+    pingFrame: hex(encodeServerFrame(9, Buffer.alloc(0))),
   };
 }
 

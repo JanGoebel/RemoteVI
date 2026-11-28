@@ -176,6 +176,14 @@ LabVIEW moves a splitter bar only while it tracks the real mouse: a posted butto
 
 A client acks each frame **after painting it**. The server sends a new frame to a client only while that client has fewer than **2** unacknowledged frames. A slow client or network therefore gets fewer, fresher frames, never a backlog. Each client is diffed against what *it* was last sent, so clients of different speeds don't hold each other back.
 
+**Keep-alive.** A client counts as heard from whenever any of its bytes arrive - acks, input, pongs. A static panel sends no frames, so a client may send nothing for minutes; one that has been silent for **15 s** gets a WebSocket ping (opcode 9, empty payload, at most one per 15 s), which a browser answers with a pong by itself. One silent for **45 s** is closed without a close frame, which frees its slot (§6): a phone that slept or a network that vanished closes no connection, and without this eight of them would have kept every later browser out with `503`. `keepAlive()` in `tools/lib/websocket.mjs`, `tests/vectors/websocket.json` → `keepAlive`; `RemoteVI Client Liveness.vi`, `RemoteVI Keep Alive.vi`.
+
+**Departures.** A client that goes away (any reason) leaves nothing behind (`RemoteVI Client Departures.vi`):
+
+* Shift, Ctrl and Alt it held are released (§4.4).
+* A mouse button it held - a press whose release never came, LabVIEW tracking it with the mouse capture - is cancelled as a local user cancels a press: the server posts a move and the button-up at frame point (-10000, -10000), far outside the window, as if the client had sent `m 512 -10000 -10000 1` and `m 514 -10000 -10000 0`. A latched button does not fire then, and the next click of another user is not swallowed (measured: without it the next click anywhere fired the latched button and was lost; a button-up outside without the move, or `WM_CANCELMODE`, fired it too). A slide, knob or scrollbar thumb being dragged ends at the end of its range toward that point. Not while a popup is open.
+* When the **last** client leaves while popups it opened are still open (hidden on the host), the server closes them (`WM_CANCELMODE`, sent): an invisible menu would keep LabVIEW's UI thread in its loop and swallow the local user's next click.
+
 ## 6. Limits
 
 | Limit | Value | Action |
@@ -184,6 +192,7 @@ A client acks each frame **after painting it**. The server sends a new frame to 
 | Unmasked client frame, RSV bits, unknown opcode, fragmented or oversized control frame | – | close `1002` |
 | Binary or fragmented client data message | – | close `1008` |
 | Concurrent clients | 8 | `503` on upgrade |
+| Client silent (no byte received) | 15 s / 45 s | ping / connection closed (§5) |
 
 ## 7. Other windows: dialogs, file dialogs, subVI panels
 

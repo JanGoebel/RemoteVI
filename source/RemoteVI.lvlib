@@ -95,6 +95,8 @@ Public API (folder API, functions palette RemoteVI): RemoteVI Start.vi shares a 
 		<Item Name="RemoteVI Capture Windows.vi" Type="VI" URL="../Server/RemoteVI Capture Windows.vi"/>
 		<Item Name="RemoteVI Classify Client Frame.vi" Type="VI" URL="../Server/RemoteVI Classify Client Frame.vi"/>
 		<Item Name="RemoteVI Click State.vi" Type="VI" URL="../Server/RemoteVI Click State.vi"/>
+		<Item Name="RemoteVI Client Departures.vi" Type="VI" URL="../Server/RemoteVI Client Departures.vi"/>
+		<Item Name="RemoteVI Client Liveness.vi" Type="VI" URL="../Server/RemoteVI Client Liveness.vi"/>
 		<Item Name="RemoteVI Client Panel.vi" Type="VI" URL="../Server/RemoteVI Client Panel.vi"/>
 		<Item Name="RemoteVI Close Clients.vi" Type="VI" URL="../Server/RemoteVI Close Clients.vi"/>
 		<Item Name="RemoteVI Connect VI Server.vi" Type="VI" URL="../Server/RemoteVI Connect VI Server.vi"/>
@@ -108,6 +110,7 @@ Public API (folder API, functions palette RemoteVI): RemoteVI Start.vi shares a 
 		<Item Name="RemoteVI Handle Text Message.vi" Type="VI" URL="../Server/RemoteVI Handle Text Message.vi"/>
 		<Item Name="RemoteVI Hide Remote Popups.vi" Type="VI" URL="../Server/RemoteVI Hide Remote Popups.vi"/>
 		<Item Name="RemoteVI Index HTML.vi" Type="VI" URL="../Server/RemoteVI Index HTML.vi"/>
+		<Item Name="RemoteVI Keep Alive.vi" Type="VI" URL="../Server/RemoteVI Keep Alive.vi"/>
 		<Item Name="RemoteVI Launch Server Loop.vi" Type="VI" URL="../Server/RemoteVI Launch Server Loop.vi"/>
 		<Item Name="RemoteVI Launch Share.vi" Type="VI" URL="../Server/RemoteVI Launch Share.vi"/>
 		<Item Name="RemoteVI List Popups.vi" Type="VI" URL="../Server/RemoteVI List Popups.vi"/>

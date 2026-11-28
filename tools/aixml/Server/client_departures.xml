@@ -1,0 +1,99 @@
+<VI _name="RemoteVI Client Departures.vi" description="Leaves nothing behind in LabVIEW when clients go (docs\5Cprotocol.md section 5\2C departures)\3B called right before RemoteVI Drop Closed Clients.vi\2C so every client that closed - its own close\2C a lost connection\2C a failed write\2C RemoteVI Keep Alive.vi - passes here exactly once. A client that closed while it held a mouse button (tracking - a press without its release\2C LabVIEW tracking it with the mouse capture) is released as a local user cancels a press\3A a move and the button-up at frame point -10000\2C -10000\2C far outside the window (RemoteVI Handle Text Message.vi\2C as if the client had sent m 512 -10000 -10000 1 and m 514 -10000 -10000 0). A latched button then does not fire and the next click of another user is not swallowed (measured on the fixture\3A without it the next click anywhere fired the latched button and was lost\3B a button-up alone outside\2C or WM_CANCELMODE\2C fired it as well). A slide or knob being dragged ends at the end of its range toward that point. Not while a popup is open (the popup path would act on it). When the last client leaves while a popup is open (popups\2C or hidden hWnds - those a client opened\2C hidden on the host)\2C WM_CANCELMODE is sent to the panel (user32 SendMessageTimeoutW\2C as RemoteVI Cancel Popups.vi does)\3A otherwise the invisible menu kept LabVIEW's UI thread in its loop and swallowed the local user's next click. No VI Server call.">
+  <Control _name="clients" conIdx="0" connection="required" description="The clients of this iteration (same cluster as in RemoteVI Server Loop.vi)." outputs="value:cl.value" type="array{cluster{uint32.connection,string.rx buffer,uint32.seq,uint32.acked,array.2{uint32}.last sent,bool.tracking,bool.closed,uint8.mods,uint8.mods set,uint32.popup since,string.windows sent,array{cluster{uint64.id,array.2{uint32}.pixels}}.window frames,uint64.key window,string.address,double.since,double.last input,double.bytes,bool.view only}}" uid="cl" uid_parent="root" value="[]"/>
+  <Control _name="geo" conIdx="5" connection="required" description="Frame origin and client-area origin in screen coordinates (cached)." outputs="value:geo.value" type="cluster{int32.panelX,int32.panelY,int32.clientX,int32.clientY}" uid="geo" uid_parent="root" value="[0,0,0,0]"/>
+  <Control _name="hWnd" conIdx="7" connection="required" description="Native handle of the served front panel window (cached)." outputs="value:hw.value" type="uint64" uid="hw" uid_parent="root" value="0"/>
+  <Control _name="popups" conIdx="9" connection="recommended" description="The popups after servicing (popups out of RemoteVI Service Clients.vi)." outputs="value:pp.value" type="cluster{array{cluster{uint64.hwnd,int32.x,int32.y,int32.w,int32.h}}.windows,int32.dx,int32.dy}" uid="pp" uid_parent="root" value="[[],0,0]"/>
+  <Control _name="windows" conIdx="1" connection="recommended" description="The application's other windows\2C front-most first (cached)." outputs="value:wl.value" type="array{cluster{uint64.id,string.title,int32.x,int32.y,int32.w,int32.h,bool.modal,bool.active,bool.closable,int32.sx,int32.sy,string.class}}" uid="wl" uid_parent="root" value="[]"/>
+  <Control _name="hidden hWnds" conIdx="11" connection="recommended" description="The popups hidden on the host - opened by a client (RemoteVI Retrack Popups.vi)\3B with popups\2C what counts as open." outputs="value:hid.value" type="array{uint64}" uid="hid" uid_parent="root" value="[]"/>
+  <Node _name="Unbundle By Name" fields="windows" inputs="input cluster:pp.value" outputs="windows:ppu.windows" uid="ppu" uid_parent="root"/>
+  <Node _name="Array Size" inputs="array:ppu.windows" outputs="size(s):npop.v" uid="npop" uid_parent="root"/>
+  <Node _name="Equal To 0?" inputs="x:npop.v" outputs="x = 0?:nopop.v" uid="nopop" uid_parent="root"/>
+  <Constant _name="move outside" outputs="value:mmove.value" type="string" uid="mmove" uid_parent="root" value="m 512 -10000 -10000 1"/>
+  <Constant _name="release outside" outputs="value:mup.value" type="string" uid="mup" uid_parent="root" value="m 514 -10000 -10000 0"/>
+  <Constant outputs="value:kf.value" type="bool" uid="kf" uid_parent="root" value="false"/>
+  <Constant outputs="value:noerr.value" type="cluster{bool.status,int32.code,string.source}" uid="noerr" uid_parent="root" value="[false,0,]"/>
+  <Structure _name="For Loop" count="" label="Every client" maxin="" maxout="" uid="fc" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:cl.value" mode="index" outputs="value:c.value" uid="c" uid_parent="fc"/>
+    <Tunnel _id="In2" inputs="value:geo.value" outputs="value:c_geo.value" uid="c_geo" uid_parent="fc"/>
+    <Tunnel _id="In3" inputs="value:hw.value" outputs="value:c_hw.value" uid="c_hw" uid_parent="fc"/>
+    <Tunnel _id="In4" inputs="value:pp.value" outputs="value:c_pp.value" uid="c_pp" uid_parent="fc"/>
+    <Tunnel _id="In5" inputs="value:wl.value" outputs="value:c_wl.value" uid="c_wl" uid_parent="fc"/>
+    <Tunnel _id="In6" inputs="value:nopop.v" outputs="value:c_nopop.value" uid="c_nopop" uid_parent="fc"/>
+    <Tunnel _id="In7" inputs="value:mmove.value" outputs="value:c_mmove.value" uid="c_mmove" uid_parent="fc"/>
+    <Tunnel _id="In8" inputs="value:mup.value" outputs="value:c_mup.value" uid="c_mup" uid_parent="fc"/>
+    <Tunnel _id="In9" inputs="value:kf.value" outputs="value:c_kf.value" uid="c_kf" uid_parent="fc"/>
+    <Tunnel _id="In10" inputs="value:noerr.value" outputs="value:c_noerr.value" uid="c_noerr" uid_parent="fc"/>
+    <Node _name="Unbundle By Name" fields="closed,tracking" inputs="input cluster:c.value" outputs="closed:cu.closed,tracking:cu.tracking" uid="cu" uid_parent="fc"/>
+    <Node _name="And" inputs="x:cu.closed,y:cu.tracking" outputs="x .and. y?:held.v" uid="held" uid_parent="fc"/>
+    <Node _name="And" inputs="x:held.v,y:c_nopop.value" outputs="x .and. y?:rel.v" uid="rel" uid_parent="fc"/>
+    <Node _name="Not" inputs="x:cu.closed" outputs=".not. x?:open.v" uid="open" uid_parent="fc"/>
+    <Structure _name="Case Structure" selectin="rel.v" uid="cr" uid_parent="fc">
+      <Tunnel _id="In1" inputs="value:c.value" uid="cr_i1" uid_parent="cr"/>
+      <Tunnel _id="In2" inputs="value:c_geo.value" uid="cr_i2" uid_parent="cr"/>
+      <Tunnel _id="In3" inputs="value:c_hw.value" uid="cr_i3" uid_parent="cr"/>
+      <Tunnel _id="In4" inputs="value:c_pp.value" uid="cr_i4" uid_parent="cr"/>
+      <Tunnel _id="In5" inputs="value:c_wl.value" uid="cr_i5" uid_parent="cr"/>
+      <Tunnel _id="In6" inputs="value:c_mmove.value" uid="cr_i6" uid_parent="cr"/>
+      <Tunnel _id="In7" inputs="value:c_mup.value" uid="cr_i7" uid_parent="cr"/>
+      <Tunnel _id="In8" inputs="value:c_kf.value" uid="cr_i8" uid_parent="cr"/>
+      <Tunnel _id="In9" inputs="value:c_noerr.value" uid="cr_i9" uid_parent="cr"/>
+      <CaseFrame label="Closed while holding a button\3A release it outside" selector="True" selectout="" uid="crt" uid_parent="cr">
+        <Tunnel _id="In1" outputs="value:r_c.value" uid="r_c" uid_parent="crt"/>
+        <Tunnel _id="In2" outputs="value:r_geo.value" uid="r_geo" uid_parent="crt"/>
+        <Tunnel _id="In3" outputs="value:r_hw.value" uid="r_hw" uid_parent="crt"/>
+        <Tunnel _id="In4" outputs="value:r_pp.value" uid="r_pp" uid_parent="crt"/>
+        <Tunnel _id="In5" outputs="value:r_wl.value" uid="r_wl" uid_parent="crt"/>
+        <Tunnel _id="In6" outputs="value:r_mmove.value" uid="r_mmove" uid_parent="crt"/>
+        <Tunnel _id="In7" outputs="value:r_mup.value" uid="r_mup" uid_parent="crt"/>
+        <Tunnel _id="In8" outputs="value:r_kf.value" uid="r_kf" uid_parent="crt"/>
+        <Tunnel _id="In9" outputs="value:r_noerr.value" uid="r_noerr" uid_parent="crt"/>
+        <Node _name="Unbundle By Name" fields="seq,acked,tracking,mods,mods set,popup since,key window" inputs="input cluster:r_c.value" outputs="seq:ru.seq,acked:ru.acked,tracking:ru.tracking,mods:ru.mods,mods set:ru.mods set,popup since:ru.popup since,key window:ru.key window" uid="ru" uid_parent="crt"/>
+        <Call inputs="geo:r_geo.value,hWnd:r_hw.value,popups:r_pp.value,popup since:ru.popup since" outputs="panel:rp.panel,popup since out:" target="RemoteVI Client Panel.vi" uid="rp" uid_parent="crt"/>
+        <Call inputs="text:r_mmove.value,acked:ru.acked,tracking:ru.tracking,seq:ru.seq,panel:rp.panel,error in:r_noerr.value,popups:r_pp.value,mods:ru.mods,mods set:ru.mods set,popup since:ru.popup since,windows:r_wl.value,key window:ru.key window,view only?:r_kf.value" outputs="acked out:,tracking out:h1.tracking out,clicked?:,popups out:h1.popups out,mods out:h1.mods out,mods set out:h1.mods set out,key window out:h1.key window out,error out:h1.error out" target="RemoteVI Handle Text Message.vi" uid="h1" uid_parent="crt"/>
+        <Call inputs="text:r_mup.value,acked:ru.acked,tracking:h1.tracking out,seq:ru.seq,panel:rp.panel,error in:h1.error out,popups:h1.popups out,mods:h1.mods out,mods set:h1.mods set out,popup since:ru.popup since,windows:r_wl.value,key window:h1.key window out,view only?:r_kf.value" outputs="acked out:,tracking out:,clicked?:,popups out:,mods out:,mods set out:h2.mods set out,key window out:,error out:" target="RemoteVI Handle Text Message.vi" uid="h2" uid_parent="crt"/>
+        <Node _name="Bundle By Name" fields="tracking,mods set" inputs="input cluster:r_c.value,tracking:r_kf.value,mods set:h2.mods set out" outputs="output cluster:rc.v" uid="rc" uid_parent="crt"/>
+        <Tunnel _id="Out1" inputs="value:rc.v" uid="r_o1" uid_parent="crt"/>
+      </CaseFrame>
+      <CaseFrame selector="False" selectout="" uid="crf" uid_parent="cr">
+        <Tunnel _id="In1" outputs="value:s_c.value" uid="s_c" uid_parent="crf"/>
+        <Tunnel _id="In2" outputs="value:" uid="s_geo" uid_parent="crf"/>
+        <Tunnel _id="In3" outputs="value:" uid="s_hw" uid_parent="crf"/>
+        <Tunnel _id="In4" outputs="value:" uid="s_pp" uid_parent="crf"/>
+        <Tunnel _id="In5" outputs="value:" uid="s_wl" uid_parent="crf"/>
+        <Tunnel _id="In6" outputs="value:" uid="s_mmove" uid_parent="crf"/>
+        <Tunnel _id="In7" outputs="value:" uid="s_mup" uid_parent="crf"/>
+        <Tunnel _id="In8" outputs="value:" uid="s_kf" uid_parent="crf"/>
+        <Tunnel _id="In9" outputs="value:" uid="s_noerr" uid_parent="crf"/>
+        <Tunnel _id="Out1" inputs="value:s_c.value" uid="s_o1" uid_parent="crf"/>
+      </CaseFrame>
+      <Tunnel _id="Out1" outputs="value:cr_o1.value" uid="cr_o1" uid_parent="cr"/>
+    </Structure>
+    <Tunnel _id="Out1" inputs="value:cr_o1.value" mode="index" outputs="value:out.value" uid="out" uid_parent="fc"/>
+    <Tunnel _id="Out2" inputs="value:open.v" mode="index" outputs="value:opens.value" uid="opens" uid_parent="fc"/>
+  </Structure>
+  <Node _name="Array Size" inputs="array:cl.value" outputs="size(s):ncl.v" uid="ncl" uid_parent="root"/>
+  <Node _name="Greater Than 0?" inputs="x:ncl.v" outputs="x &gt; 0?:some.v" uid="some" uid_parent="root"/>
+  <Node _name="Or Array Elements" inputs="Boolean array:opens.value" outputs="logical OR:anyopen.v" uid="anyopen" uid_parent="root"/>
+  <Node _name="Not" inputs="x:anyopen.v" outputs=".not. x?:allgone.v" uid="allgone" uid_parent="root"/>
+  <Node _name="Array Size" inputs="array:hid.value" outputs="size(s):nhid.v" uid="nhid" uid_parent="root"/>
+  <Node _name="Greater Than 0?" inputs="x:nhid.v" outputs="x &gt; 0?:hidden.v" uid="hidden" uid_parent="root"/>
+  <Node _name="And" inputs="x:some.v,y:allgone.v" outputs="x .and. y?:lastgone.v" uid="lastgone" uid_parent="root"/>
+  <Node _name="Not" inputs="x:nopop.v" outputs=".not. x?:popopen.v" uid="popopen" uid_parent="root"/>
+  <Node _name="Or" inputs="x:hidden.v,y:popopen.v" outputs="x .or. y?:anypop.v" uid="anypop" uid_parent="root"/>
+  <Node _name="And" inputs="x:lastgone.v,y:anypop.v" outputs="x .and. y?:cancel.v" uid="cancel" uid_parent="root"/>
+  <Structure _name="Case Structure" selectin="cancel.v" uid="cc" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:hw.value" uid="cc_i1" uid_parent="cc"/>
+    <Tunnel _id="In2" inputs="value:noerr.value" uid="cc_i2" uid_parent="cc"/>
+    <CaseFrame label="The last client left a hidden popup open\3A close it" selector="True" selectout="" uid="cct" uid_parent="cc">
+      <Tunnel _id="In1" outputs="value:x_hw.value" uid="x_hw" uid_parent="cct"/>
+      <Tunnel _id="In2" outputs="value:x_ne.value" uid="x_ne" uid_parent="cct"/>
+      <Constant _name="WM_CANCELMODE" outputs="value:kcm.value" type="uint32" uid="kcm" uid_parent="cct" value="31"/>
+      <Call inputs="hWnd:x_hw.value,Msg:kcm.value,error in:x_ne.value" outputs="return value:,result:,error out:" target="user32 SendMessageTimeoutW.vi" uid="smt" uid_parent="cct"/>
+    </CaseFrame>
+    <CaseFrame selector="False" selectout="" uid="ccf" uid_parent="cc">
+      <Tunnel _id="In1" outputs="value:" uid="y_hw" uid_parent="ccf"/>
+      <Tunnel _id="In2" outputs="value:" uid="y_ne" uid_parent="ccf"/>
+    </CaseFrame>
+  </Structure>
+  <Indicator _name="clients out" conIdx="4" connection="recommended" description="The clients\3A a released one no longer tracking." inputs="value:out.value" type="array{cluster{uint32.connection,string.rx buffer,uint32.seq,uint32.acked,array.2{uint32}.last sent,bool.tracking,bool.closed,uint8.mods,uint8.mods set,uint32.popup since,string.windows sent,array{cluster{uint64.id,array.2{uint32}.pixels}}.window frames,uint64.key window,string.address,double.since,double.last input,double.bytes,bool.view only}}" uid="o_cl" uid_parent="root" value="[]"/>
+</VI>

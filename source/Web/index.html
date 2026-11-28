@@ -248,7 +248,9 @@ function readRects(v, buf, o, count) {
     if (o + len > buf.byteLength) throw new Error('truncated message');
     // width and height from the PNG's IHDR (bytes 16..23): the overlay keeps its popups in view with them
     const w = len >= 24 ? v.getUint32(o + 16) : 0, h = len >= 24 ? v.getUint32(o + 20) : 0;
-    rects.push({ x, y, w, h, png: new Blob([new Uint8Array(buf, o, len)], { type: 'image/png' }) });
+    // A rect without a picture (the 0 x 0 frame of a panel that is not open yet) draws nothing; as a Blob it
+    // would make createImageBitmap fail, the frame would never be acked and the stream would stop.
+    if (len) rects.push({ x, y, w, h, png: new Blob([new Uint8Array(buf, o, len)], { type: 'image/png' }) });
     o += len;
   }
   return rects;
@@ -352,10 +354,11 @@ class RemoteViClient {
     ws.onopen = () => { opened = true; this.backoff = 250; this.setStatus('online', 'Connected'); };
     ws.onmessage = (ev) => {
       if (typeof ev.data === 'string') this.onText(ev.data);
-      else this.onFrame(ev.data);
+      else this.onFrame(ev.data, ws);
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
+      this.resetSession();
       const retry = `retrying in ${(this.backoff / 1000).toFixed(1)} s`;
       // The server answers a missing or wrong token with 403, which a browser reports as a plain close.
       const why = opened ? 'Disconnected'
@@ -369,6 +372,29 @@ class RemoteViClient {
 
   send(line) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(line);
+  }
+
+  /** Ack a frame on the connection it came from: an ack of a frame painted after a reconnect belongs to the old session. */
+  ack(ws, seq) {
+    if (ws === this.ws && ws.readyState === WebSocket.OPEN) ws.send(`a ${seq}`);
+  }
+
+  /** A frame that cannot be painted is never acked, and the server sends at most two unacked frames: start over
+   *  with a new connection, whose first frame is whole. */
+  resync(ws, err) {
+    console.error(err);
+    if (ws === this.ws && ws.readyState === WebSocket.OPEN) ws.close();
+  }
+
+  /** The connection ended: what it showed is gone. The server of the next one sends popups, windows, tips and
+   *  splitters only while there are any, so an open menu or dialog would otherwise stay on screen after it closed. */
+  resetSession() {
+    this.queue = this.queue.then(() => this.showOverlay([]));
+    this.updateWindows([]);
+    this.tips = [];
+    this.hideTip();
+    this.splitters = [];
+    if (this.split) this.splitEnd(true);
   }
 
   onText(text) {
@@ -501,12 +527,12 @@ class RemoteViClient {
     this.tipEl.classList.remove('show');
   }
 
-  onFrame(buf) {
+  onFrame(buf, ws) {
     if (buf.byteLength >= 2 && new DataView(buf).getUint8(1) === MSG_WINDOW_FRAME) {
       let wf;
-      try { wf = decodeWindowFrame(buf); } catch (err) { console.error(err); return; }
+      try { wf = decodeWindowFrame(buf); } catch (err) { this.resync(ws, err); return; }
       this.stats.bytes += buf.byteLength;
-      this.queue = this.queue.then(() => this.paintWindow(wf)).catch((err) => console.error(err));
+      this.queue = this.queue.then(() => this.paintWindow(wf, ws)).catch((err) => this.resync(ws, err));
       return;
     }
     if (buf.byteLength >= 2 && new DataView(buf).getUint8(1) === MSG_OVERLAY) {
@@ -515,19 +541,21 @@ class RemoteViClient {
       this.queue = this.queue.then(() => this.showOverlay(popups));
       return;
     }
+    // A message type this client does not know (a newer server) is ignored, like an unknown text command.
+    if (buf.byteLength >= 2 && new DataView(buf).getUint8(1) !== MSG_FRAME) return;
     let frame;
     try {
       frame = decodeFrame(buf);
     } catch (err) {
-      console.error(err);
+      this.resync(ws, err);
       return;
     }
     this.stats.frames++;
     this.stats.bytes += buf.byteLength;
-    this.queue = this.queue.then(() => this.paint(frame)).catch((err) => console.error(err));
+    this.queue = this.queue.then(() => this.paint(frame, ws)).catch((err) => this.resync(ws, err));
   }
 
-  async paint(frame) {
+  async paint(frame, ws) {
     const bitmaps = await Promise.all(frame.rects.map((r) => createImageBitmap(r.png)));
     if (frame.width !== this.canvas.width || frame.height !== this.canvas.height) {
       this.canvas.width = frame.width;
@@ -540,7 +568,7 @@ class RemoteViClient {
     });
     // Ack after painting: the server keeps at most two frames in flight, so a
     // slow client gets fresher frames instead of a growing backlog.
-    this.send(`a ${frame.seq}`);
+    this.ack(ws, frame.seq);
   }
 
   showOverlay(popups) {
@@ -693,7 +721,7 @@ class RemoteViClient {
     }
   }
 
-  async paintWindow(f) {
+  async paintWindow(f, ws) {
     const w = this.windows.get(f.id);
     const bitmaps = await Promise.all(f.rects.map((r) => createImageBitmap(r.png)));
     if (w) {
@@ -705,7 +733,7 @@ class RemoteViClient {
       f.rects.forEach((r, i) => w.ctx.drawImage(bitmaps[i], r.x, r.y));
     }
     bitmaps.forEach((b) => b.close());
-    this.send(`a ${f.seq}`);
+    this.ack(ws, f.seq);
   }
 
   /** The window whose picture (not title bar) contains the client point, front-most first. */

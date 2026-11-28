@@ -129,6 +129,13 @@ body[data-view-only="true"] #frame-title button { display: none; }
   .bar { gap: 6px; padding-top: 4px; padding-bottom: 4px; }
   .stage { padding: 8px; }
 }
+/* Phones: every button fits; the title gives way first. */
+@media (max-width: 480px) {
+  .bar { gap: 4px; padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+  .bar button { padding: 0 6px; min-width: 28px; }
+  .title { flex: 1 1 0; }
+  .spacer { display: none; }
+}
 </style>
 </head>
 <body data-state="connecting" data-touch="false">

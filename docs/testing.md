@@ -151,7 +151,7 @@ Demo (`examples/RemoteVI Demo.vi`, port 8088), LabVIEW in the background, a seco
 ## Manual acceptance
 
 1. Open and run `examples/RemoteVI Demo.vi`.
-2. Browse to `http://127.0.0.1:8088/`.
+2. Browse to the link its Remote Link indicator shows, `http://127.0.0.1:8088/?t=<token>` (without the token the share answers `403`).
 3. Operate every control. Type into the string, drag the slide, watch the chart update.
 4. Repeat from another machine and from a phone.
 5. Stop the demo. The browser shows "Disconnected" and port 8088 is freed.

@@ -53,17 +53,29 @@ test('a client that stops reading and answering is closed and its slot freed; an
   dead.s.destroy();
 });
 
-test('a client that leaves while pressing is released outside the panel; the last one closes a popup', async () => {
+test('a client that leaves while pressing is released by control type; the last one closes a popup', async () => {
   const a = await wsClient();
   a.ws.send('m 513 60 171 1');                // press on the Gain slider: LabVIEW tracks it
-  a.ws.send('m 512 120 171 1');
+  a.ws.send('m 512 120 171 1');               // drags it
   await sleep(100);
-  const n = srv.posted.length;
+  const gain = srv.panel.state.gain;
+  let n = srv.posted.length;
   a.ws.close();
   await sleep(150);
-  const after = srv.posted.slice(n).map((p) => p.msg);
-  assert.deepEqual(after, [0x200, 0x202], 'a move and the button-up are posted after it left');
+  let after = srv.posted.slice(n);
+  assert.deepEqual(after.map((p) => p.msg), [0x200, 0x202], 'a move and the button-up are posted after it left');
+  assert.deepEqual(after.map((p) => p.lParam & 0xffff), [120, 120], 'a slider is released in place, at the last point');
+  assert.equal(srv.panel.state.gain, gain, 'the slider keeps the value the client left it at');
   assert.equal(srv.panel.dragging, null, 'nothing is left tracking');
+  const p = await wsClient();
+  p.ws.send('m 513 60 55 1');                 // press on the Pump On button
+  p.ws.send('m 512 63 55 1');
+  await sleep(100);
+  n = srv.posted.length;
+  p.ws.close();
+  await sleep(150);
+  after = srv.posted.slice(n);
+  assert.deepEqual(after.map((q) => (q.lParam << 16) >> 16), [-10000, -10000], 'a Boolean is released far outside');
   const b = await wsClient();
   b.ws.send('m 516 300 120 2');               // right click: a popup opens
   await sleep(100);

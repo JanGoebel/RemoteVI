@@ -50,8 +50,8 @@ LIB = {
     'Server': {
         'Accept Clients': ('ACCPT', 'CLNTS'), 'Add Client': ('ADD', 'CLNT'), 'Apply Splitter': ('APPLY', 'SPLIT'),
         'Call Hooks': ('CALL', 'HOOKS'), 'Capture And Send': ('CAPT', '+SEND'), 'Capture Frame': ('CAPT', 'FRAME'),
-        'Capture Windows': ('CAPT', 'WNDWS'), 'Client Departures': ('CLNT', 'LEAVE'), 'Client Liveness': ('CLNT', 'ALIVE'), 'Close Clients': ('CLOSE', 'CLNTS'), 'Connect VI Server': ('CONN', 'VISRV'),
-        'Control Children': ('CTRL', 'CHILD'), 'Drop Closed Clients': ('DROP', 'CLNTS'), 'Format Duration': ('FMT', 'DUR'),
+        'Capture Windows': ('CAPT', 'WNDWS'), 'Client Departures': ('CLNT', 'LEAVE'), 'Client Liveness': ('CLNT', 'ALIVE'), 'Client Pointer': ('CLNT', 'PNTR'), 'Close Clients': ('CLOSE', 'CLNTS'), 'Connect VI Server': ('CONN', 'VISRV'),
+        'Control At Point': ('CTRL', 'AT PT'), 'Control Children': ('CTRL', 'CHILD'), 'Drop Closed Clients': ('DROP', 'CLNTS'), 'Format Duration': ('FMT', 'DUR'),
         'Greeting': ('GREET', ''), 'Keep Alive': ('KEEP', 'ALIVE'), 'Handle Connection': ('HNDL', 'CONN'), 'Handle Text Message': ('HNDL', 'TEXT'),
         'Index HTML': ('INDEX', 'HTML'), 'Launch Server Loop': ('LNCH', 'LOOP'), 'Launch Share': ('LNCH', 'SHARE'),
         'List Popups': ('LIST', 'POPUP'), 'Loop Flags': ('LOOP', 'FLAGS'), 'Loop Greeting': ('LOOP', 'GREET'),

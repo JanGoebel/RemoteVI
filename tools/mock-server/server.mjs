@@ -152,6 +152,11 @@ export function startServer(opts = {}) {
       if (!fin || opcode !== OP_TEXT) return this.close(CLOSE_POLICY, 'only unfragmented text messages accepted');
       const msg = parseInput(payload.toString('latin1'));
       if (!msg) return; // malformed input is ignored, not fatal
+      if (msg.kind === 'mouse') {
+        // where the client pressed and where its pointer was last (RemoteVI Client Pointer.vi), for its departure
+        this.last = { x: msg.x, y: msg.y };
+        if ([0x201, 0x203, 0x204, 0x206, 0x207, 0x209].includes(msg.msg)) this.press = { x: msg.x, y: msg.y };
+      }
       if (msg.kind === 'close') {
         if (!cfg.viewOnly) panel.closeDialog(msg.id);
         return;
@@ -210,10 +215,14 @@ export function startServer(opts = {}) {
       this.closed = true;
       if (!clients.delete(this)) return;
       cfg.log(`client disconnected (${clients.size})`);
-      // Departures (protocol section 5): a press it held is cancelled as a local user does - moved off and released
-      // far outside - and a popup the last client leaves open is closed.
+      // Departures (protocol section 5): a press it held is released by what it was on - a Boolean outside, as a local
+      // user cancels a press by dragging off it, anything else in place at the client's last point, so a slider keeps
+      // its value - and a popup the last client leaves open is closed.
       if (this.tracking && !panel.popup) {
-        for (const text of ['m 512 -10000 -10000 1', 'm 514 -10000 -10000 0']) this.onWsFrame({ fin: true, opcode: OP_TEXT, payload: Buffer.from(text) });
+        const on = this.press ? panel.hit(this.press.x, this.press.y) : null;
+        const outside = on ? on.kind === 'boolean' : !(this.last && this.press && (this.last.x !== this.press.x || this.last.y !== this.press.y));
+        const [x, y] = outside ? [-10000, -10000] : [this.last.x, this.last.y];
+        for (const text of [`m 512 ${x} ${y} 1`, `m 514 ${x} ${y} 0`]) this.onWsFrame({ fin: true, opcode: OP_TEXT, payload: Buffer.from(text) });
       }
       if (!clients.size && panel.popup) panel.popup = null;
     }

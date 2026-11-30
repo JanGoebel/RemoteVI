@@ -98,8 +98,10 @@ Public API (folder API, functions palette RemoteVI): RemoteVI Start.vi shares a 
 		<Item Name="RemoteVI Client Departures.vi" Type="VI" URL="../Server/RemoteVI Client Departures.vi"/>
 		<Item Name="RemoteVI Client Liveness.vi" Type="VI" URL="../Server/RemoteVI Client Liveness.vi"/>
 		<Item Name="RemoteVI Client Panel.vi" Type="VI" URL="../Server/RemoteVI Client Panel.vi"/>
+		<Item Name="RemoteVI Client Pointer.vi" Type="VI" URL="../Server/RemoteVI Client Pointer.vi"/>
 		<Item Name="RemoteVI Close Clients.vi" Type="VI" URL="../Server/RemoteVI Close Clients.vi"/>
 		<Item Name="RemoteVI Connect VI Server.vi" Type="VI" URL="../Server/RemoteVI Connect VI Server.vi"/>
+		<Item Name="RemoteVI Control At Point.vi" Type="VI" URL="../Server/RemoteVI Control At Point.vi"/>
 		<Item Name="RemoteVI Control Children.vi" Type="VI" URL="../Server/RemoteVI Control Children.vi"/>
 		<Item Name="RemoteVI Cross Origin.vi" Type="VI" URL="../Server/RemoteVI Cross Origin.vi"/>
 		<Item Name="RemoteVI Drop Closed Clients.vi" Type="VI" URL="../Server/RemoteVI Drop Closed Clients.vi"/>

@@ -65,4 +65,6 @@ GitHub's hosted runners have no LabVIEW, and NI's LabVIEW containers are Linux-o
 
 Then set the repository variable `LABVIEW_RUNNER` to `true` (Settings → Secrets and variables → Actions → Variables).
 
+The `labview` and `package` jobs run only for pull requests from branches of this repository. A pull request from a fork skips them, because its code would run on the runner's machine with that user's sign-ins; a maintainer checks such a change locally or pushes it to a branch here.
+
 The VIPM Community Edition builds packages for public repositories, which this one is.

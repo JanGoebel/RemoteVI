@@ -37,8 +37,9 @@ jobs:
   labview:
     name: LabVIEW 2020 (Caraya, integration)
     # Needs the self-hosted Windows runner described in docs/ci.md (labels: self-hosted, windows,
-    # labview-2020). Enable it with the repository variable LABVIEW_RUNNER=true.
-    if: vars.LABVIEW_RUNNER == 'true'
+    # labview-2020). Enable it with the repository variable LABVIEW_RUNNER=true. Pull requests
+    # from forks never reach it: their code would run on that machine (docs/ci.md).
+    if: vars.LABVIEW_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, windows, labview-2020]
     timeout-minutes: 45
     steps:
@@ -84,7 +85,7 @@ jobs:
   package:
     name: VI package
     needs: [reference, version]
-    if: vars.LABVIEW_RUNNER == 'true'
+    if: vars.LABVIEW_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     uses: ./.github/workflows/package.yml
     with:
       version: ${{ needs.version.outputs.version }}

@@ -111,5 +111,69 @@
    "payload": "03e8",
    "frame": "880203e8"
   }
- ]
+ ],
+ "keepAliveDescription": "Keep-alive (protocol section 5): silentMs since any byte of the client arrived, sincePingMs since its last ping (a new client counts as heard and pinged when first seen) -> ping it now, or close it. The ping is the server frame 8900 (opcode 9, empty).",
+ "keepAlive": [
+  {
+   "silentMs": 0,
+   "sincePingMs": 0,
+   "ping": false,
+   "dead": false
+  },
+  {
+   "silentMs": 14999,
+   "sincePingMs": 60000,
+   "ping": false,
+   "dead": false
+  },
+  {
+   "silentMs": 15000,
+   "sincePingMs": 15000,
+   "ping": true,
+   "dead": false
+  },
+  {
+   "silentMs": 15000,
+   "sincePingMs": 14999,
+   "ping": false,
+   "dead": false
+  },
+  {
+   "silentMs": 20000,
+   "sincePingMs": 4000,
+   "ping": false,
+   "dead": false
+  },
+  {
+   "silentMs": 30000,
+   "sincePingMs": 15000,
+   "ping": true,
+   "dead": false
+  },
+  {
+   "silentMs": 44999,
+   "sincePingMs": 15000,
+   "ping": true,
+   "dead": false
+  },
+  {
+   "silentMs": 45000,
+   "sincePingMs": 0,
+   "ping": false,
+   "dead": true
+  },
+  {
+   "silentMs": 45000,
+   "sincePingMs": 45000,
+   "ping": false,
+   "dead": true
+  },
+  {
+   "silentMs": 120000,
+   "sincePingMs": 120000,
+   "ping": false,
+   "dead": true
+  }
+ ],
+ "pingFrame": "8900"
 }

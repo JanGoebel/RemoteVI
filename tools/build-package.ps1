@@ -10,7 +10,8 @@
        stay in memory, and VIPM does not build while they are open: -CloseLabVIEW (CI) quits LabVIEW afterwards.
     2. Copies them to examples\Executables\<name>\ (git-ignored), from where the package installs
        them with the examples.
-    3. Runs `vipm build package\RemoteVI.vipb` with the version number.
+    3. Runs `vipm build package\RemoteVI.vipb` with the version number, a second time when VIPM Desktop fails
+       without an error of its own (empty response, no progress).
     4. Checks the package: the files it must contain, and none of the repository's development files.
 
     Same script locally and in CI (.github/workflows/package.yml). Requirements: LabVIEW 2020 (64-bit)
@@ -122,25 +123,34 @@ foreach ($spec in $executables) {
 
 # 3. Package (VIPM refuses to overwrite a package file)
 $out = Join-Path $builds "jgoebel_lib_remotevi-$fullVersion.vip"
-if (Test-Path $out) { Remove-Item $out }
-$before = Get-Date
-Write-Host "Building the VI package $fullVersion with VIPM for LabVIEW $LabVIEWVersion ($Bitness-bit)..."
 # vipm gives up when VIPM Desktop is silent for 60 s, and starting LabVIEW (after -CloseLabVIEW) and loading the library take longer
 if (-not $env:VIPM_DESKTOP_LIVELINESS_TIMEOUT) { $env:VIPM_DESKTOP_LIVELINESS_TIMEOUT = '300' }
-$snapshots = $null
-if ($WindowSnapshots) {
-    $snapshots = Start-Job -ArgumentList (Join-Path $PSScriptRoot 'window-snapshot.ps1'), (Join-Path $builds 'diag') -ScriptBlock {
-        param($script, $dir)
-        Start-Sleep -Seconds 120; "-- windows after 2 min:"; & $script -OutDir (Join-Path $dir '2 min') 6>&1
-        Start-Sleep -Seconds 150; "-- windows after 4.5 min:"; & $script -OutDir (Join-Path $dir '4.5 min') 6>&1
+# VIPM Desktop fails now and then without a cause in the package: "parse error: Empty response" (exit code 14) after
+# minutes of building, measured once in seven builds of the same sources (2026-12-12), or no progress (124). The next
+# attempt then builds. Every other exit code is a real error and fails at once.
+$retryExitCodes = @(14, 124)
+$attempts = 2
+for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+    if (Test-Path $out) { Remove-Item $out }
+    $before = Get-Date
+    Write-Host "Building the VI package $fullVersion with VIPM for LabVIEW $LabVIEWVersion ($Bitness-bit), attempt $attempt of $attempts..."
+    $snapshots = $null
+    if ($WindowSnapshots) {
+        $snapshots = Start-Job -ArgumentList (Join-Path $PSScriptRoot 'window-snapshot.ps1'), (Join-Path $builds "diag\attempt $attempt") -ScriptBlock {
+            param($script, $dir)
+            Start-Sleep -Seconds 120; "-- windows after 2 min:"; & $script -OutDir (Join-Path $dir '2 min') 6>&1
+            Start-Sleep -Seconds 150; "-- windows after 4.5 min:"; & $script -OutDir (Join-Path $dir '4.5 min') 6>&1
+        }
     }
-}
-& $vipm --verbose --labview-version $LabVIEWVersion --labview-bitness $Bitness build $vipb --version-number $Version --build-number $BuildNumber
-$vipmExit = $LASTEXITCODE
-if ($snapshots) {
-    Stop-Job $snapshots
-    Receive-Job $snapshots | ForEach-Object { Write-Host "$_" }
-    Remove-Job $snapshots
+    & $vipm --verbose --labview-version $LabVIEWVersion --labview-bitness $Bitness build $vipb --version-number $Version --build-number $BuildNumber
+    $vipmExit = $LASTEXITCODE
+    if ($snapshots) {
+        Stop-Job $snapshots
+        Receive-Job $snapshots | ForEach-Object { Write-Host "$_" }
+        Remove-Job $snapshots
+    }
+    if ($vipmExit -eq 0 -or $retryExitCodes -notcontains $vipmExit) { break }
+    if ($attempt -lt $attempts) { Write-Warning "vipm build failed (exit code $vipmExit); building again." }
 }
 if ($vipmExit -ne 0) { throw "vipm build failed (exit code $vipmExit). If VIPM lists source VIs that must be closed, close them in LabVIEW $LabVIEWVersion (or pass -CloseLabVIEW)." }
 $vip = Get-ChildItem $builds -Filter "jgoebel_lib_remotevi-$fullVersion.vip" | Where-Object LastWriteTime -ge $before.AddSeconds(-5)

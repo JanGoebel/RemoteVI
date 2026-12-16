@@ -54,6 +54,25 @@ test('a latched button fires Value Change once per click', opts, async () => {
   assert.equal(values.length, 1);
 });
 
+test('a client that leaves while pressing the latched button does not fire it; the next click works', opts, async () => {
+  const r = at('Button'), sw = at('Switch');
+  for (let run = 0; run < 3; run++) {
+    const d = await connect();
+    const s = mark();
+    move(d, r.cx, r.cy);
+    d.ws.send(`m 513 ${r.cx} ${r.cy} 1`);
+    await sleep(200);
+    d.ws.send(`m 512 ${r.cx + 3} ${r.cy} 1`);   // a little move, as a hand does: the release is chosen by the control
+    await sleep(300);
+    d.ws.close();
+    await sleep(800);
+    await click(c, sw.cx, sw.cy, { settle: 600 });
+    await waitLog(([k, l]) => k === 'value' && l === 'Switch', { since: s });
+    const fired = readLog().slice(s).filter(([k, l]) => k === 'value' && l === 'Button');
+    assert.equal(fired.length, 0, `run ${run + 1}: the latched button fired after its client left`);
+  }
+});
+
 test('typing into a numeric and pressing Enter commits the value', opts, async () => {
   const s = mark();
   const r = at('Number');

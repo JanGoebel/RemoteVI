@@ -1,0 +1,184 @@
+<VI _name="RemoteVI Client Departures.vi" description="Leaves nothing behind in LabVIEW when clients go (docs\5Cprotocol.md section 5\2C departures)\3B called right before RemoteVI Drop Closed Clients.vi\2C so every client that closed - its own close\2C a lost connection\2C a failed write\2C RemoteVI Keep Alive.vi - passes here exactly once (and its entry in RemoteVI Client Pointer.vi is forgotten). A client that closed while it held a mouse button (tracking - a press without its release\2C LabVIEW tracking it with the mouse capture) is released by what the press was on\2C through RemoteVI Handle Text Message.vi as if the client had sent a move and the button-up\3A a Boolean is released OUTSIDE - m 512 -10000 -10000 1 and m 514 -10000 -10000 0\2C as a local user cancels a press by dragging off it\2C so a latched button does not fire and the next click of another user is not swallowed (measured on the fixture\3A without a release the next click anywhere fired the latched button and was lost\3B a button-up outside without the move\2C or WM_CANCELMODE\2C fired it as well)\3B anything else - a slide\2C a knob\2C a scrollbar\2C a graph cursor - is released IN PLACE at the client's last point\2C so it keeps the value the client left it at. Which control the press was on comes from RemoteVI Control At Point.vi at the press point (RemoteVI Client Pointer.vi) for a VI of this LabVIEW (window 0)\2C only while no popup and no modal window is open (busy?)\3B otherwise - a window of another process\2C a failed read\2C a busy UI thread - the pointer decides\3A moved since the press (a drag) in place\2C not moved outside. Not while a popup is open (the popup path would act on it). When the last client leaves while a popup is open (popups\2C or hidden hWnds - those a client opened\2C hidden on the host)\2C WM_CANCELMODE is sent to the panel (user32 SendMessageTimeoutW\2C as RemoteVI Cancel Popups.vi does)\3A otherwise the invisible menu kept LabVIEW's UI thread in its loop and swallowed the local user's next click.">
+  <Control _name="clients" conIdx="0" connection="required" description="The clients of this iteration (same cluster as in RemoteVI Server Loop.vi)." outputs="value:cl.value" type="array{cluster{uint32.connection,string.rx buffer,uint32.seq,uint32.acked,array.2{uint32}.last sent,bool.tracking,bool.closed,uint8.mods,uint8.mods set,uint32.popup since,string.windows sent,array{cluster{uint64.id,array.2{uint32}.pixels}}.window frames,uint64.key window,string.address,double.since,double.last input,double.bytes,bool.view only}}" uid="cl" uid_parent="root" value="[]"/>
+  <Control _name="geo" conIdx="5" connection="required" description="Frame origin and client-area origin in screen coordinates (cached)." outputs="value:geo.value" type="cluster{int32.panelX,int32.panelY,int32.clientX,int32.clientY}" uid="geo" uid_parent="root" value="[0,0,0,0]"/>
+  <Control _name="hWnd" conIdx="7" connection="required" description="Native handle of the served front panel window (cached)." outputs="value:hw.value" type="uint64" uid="hw" uid_parent="root" value="0"/>
+  <Control _name="popups" conIdx="9" connection="recommended" description="The popups after servicing (popups out of RemoteVI Service Clients.vi)." outputs="value:pp.value" type="cluster{array{cluster{uint64.hwnd,int32.x,int32.y,int32.w,int32.h}}.windows,int32.dx,int32.dy}" uid="pp" uid_parent="root" value="[[],0,0]"/>
+  <Control _name="windows" conIdx="1" connection="recommended" description="The application's other windows\2C front-most first (cached)." outputs="value:wl.value" type="array{cluster{uint64.id,string.title,int32.x,int32.y,int32.w,int32.h,bool.modal,bool.active,bool.closable,int32.sx,int32.sy,string.class}}" uid="wl" uid_parent="root" value="[]"/>
+  <Control _name="hidden hWnds" conIdx="11" connection="recommended" description="The popups hidden on the host - opened by a client (RemoteVI Retrack Popups.vi)\3B with popups\2C what counts as open." outputs="value:hid.value" type="array{uint64}" uid="hid" uid_parent="root" value="[]"/>
+  <Control _name="VI" conIdx="2" connection="recommended" description="The shared VI (context of the server loop)." outputs="value:vi.value" type="ref{LV.VI}" uid="vi" uid_parent="root" value=""/>
+  <Control _name="window" conIdx="3" connection="recommended" description="The shared window of a window target\3B 0 for a VI of this LabVIEW (then VI Server finds the control under the press)." outputs="value:win.value" type="uint64" uid="win" uid_parent="root" value="0"/>
+  <Control _name="origin" conIdx="13" connection="recommended" description="Where the panel area starts inside the frame." outputs="value:og.value" type="cluster{int32.x,int32.y}" uid="og" uid_parent="root" value="[0,0]"/>
+  <Control _name="busy?" conIdx="14" connection="recommended" description="A popup or a modal window is open\3A no VI Server call." outputs="value:busy.value" type="bool" uid="busy" uid_parent="root" value="false"/>
+  <Node _name="Unbundle By Name" fields="windows" inputs="input cluster:pp.value" outputs="windows:ppu.windows" uid="ppu" uid_parent="root"/>
+  <Node _name="Array Size" inputs="array:ppu.windows" outputs="size(s):npop.v" uid="npop" uid_parent="root"/>
+  <Node _name="Equal To 0?" inputs="x:npop.v" outputs="x = 0?:nopop.v" uid="nopop" uid_parent="root"/>
+  <Node _name="Equal To 0?" inputs="x:win.value" outputs="x = 0?:own.v" uid="own" uid_parent="root"/>
+  <Node _name="Not" inputs="x:busy.value" outputs=".not. x?:idle.v" uid="idle" uid_parent="root"/>
+  <Node _name="And" inputs="x:own.v,y:idle.v" outputs="x .and. y?:visok.v" uid="visok" uid_parent="root"/>
+  <Constant _name="move outside" outputs="value:mmove.value" type="string" uid="mmove" uid_parent="root" value="m 512 -10000 -10000 1"/>
+  <Constant _name="release outside" outputs="value:mup.value" type="string" uid="mup" uid_parent="root" value="m 514 -10000 -10000 0"/>
+  <Constant _name="move in place" outputs="value:fmove.value" type="string" uid="fmove" uid_parent="root" value="m 512 %d %d 1"/>
+  <Constant _name="release in place" outputs="value:fup.value" type="string" uid="fup" uid_parent="root" value="m 514 %d %d 0"/>
+  <Constant outputs="value:kf.value" type="bool" uid="kf" uid_parent="root" value="false"/>
+  <Constant outputs="value:noerr.value" type="cluster{bool.status,int32.code,string.source}" uid="noerr" uid_parent="root" value="[false,0,]"/>
+  <Constant outputs="value:nostr.value" type="string" uid="nostr" uid_parent="root" value=""/>
+  <Structure _name="For Loop" count="" label="Every client" maxin="" maxout="" uid="fc" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:cl.value" mode="index" outputs="value:c.value" uid="c" uid_parent="fc"/>
+    <Tunnel _id="In2" inputs="value:geo.value" outputs="value:c_geo.value" uid="c_geo" uid_parent="fc"/>
+    <Tunnel _id="In3" inputs="value:hw.value" outputs="value:c_hw.value" uid="c_hw" uid_parent="fc"/>
+    <Tunnel _id="In4" inputs="value:pp.value" outputs="value:c_pp.value" uid="c_pp" uid_parent="fc"/>
+    <Tunnel _id="In5" inputs="value:wl.value" outputs="value:c_wl.value" uid="c_wl" uid_parent="fc"/>
+    <Tunnel _id="In6" inputs="value:nopop.v" outputs="value:c_nopop.value" uid="c_nopop" uid_parent="fc"/>
+    <Tunnel _id="In7" inputs="value:mmove.value" outputs="value:c_mmove.value" uid="c_mmove" uid_parent="fc"/>
+    <Tunnel _id="In8" inputs="value:mup.value" outputs="value:c_mup.value" uid="c_mup" uid_parent="fc"/>
+    <Tunnel _id="In9" inputs="value:kf.value" outputs="value:c_kf.value" uid="c_kf" uid_parent="fc"/>
+    <Tunnel _id="In10" inputs="value:noerr.value" outputs="value:c_noerr.value" uid="c_noerr" uid_parent="fc"/>
+    <Tunnel _id="In11" inputs="value:nostr.value" outputs="value:c_nostr.value" uid="c_nostr" uid_parent="fc"/>
+    <Tunnel _id="In12" inputs="value:vi.value" outputs="value:c_vi.value" uid="c_vi" uid_parent="fc"/>
+    <Tunnel _id="In13" inputs="value:visok.v" outputs="value:c_visok.value" uid="c_visok" uid_parent="fc"/>
+    <Tunnel _id="In14" inputs="value:og.value" outputs="value:c_og.value" uid="c_og" uid_parent="fc"/>
+    <Tunnel _id="In15" inputs="value:fmove.value" outputs="value:c_fmove.value" uid="c_fmove" uid_parent="fc"/>
+    <Tunnel _id="In16" inputs="value:fup.value" outputs="value:c_fup.value" uid="c_fup" uid_parent="fc"/>
+    <Node _name="Unbundle By Name" fields="connection,closed,tracking" inputs="input cluster:c.value" outputs="connection:cu.connection,closed:cu.closed,tracking:cu.tracking" uid="cu" uid_parent="fc"/>
+    <Call inputs="connection:cu.connection,text:c_nostr.value,forget?:cu.closed" outputs="press x:cp.px,press y:cp.py,last x:cp.lx,last y:cp.ly,known?:cp.known?" target="RemoteVI Client Pointer.vi" uid="cp" uid_parent="fc"/>
+    <Node _name="And" inputs="x:cu.closed,y:cu.tracking" outputs="x .and. y?:held.v" uid="held" uid_parent="fc"/>
+    <Node _name="And" inputs="x:held.v,y:c_nopop.value" outputs="x .and. y?:rel.v" uid="rel" uid_parent="fc"/>
+    <Node _name="Not" inputs="x:cu.closed" outputs=".not. x?:open.v" uid="open" uid_parent="fc"/>
+    <Structure _name="Case Structure" selectin="rel.v" uid="cr" uid_parent="fc">
+      <Tunnel _id="In1" inputs="value:c.value" uid="cr_i1" uid_parent="cr"/>
+      <Tunnel _id="In2" inputs="value:c_geo.value" uid="cr_i2" uid_parent="cr"/>
+      <Tunnel _id="In3" inputs="value:c_hw.value" uid="cr_i3" uid_parent="cr"/>
+      <Tunnel _id="In4" inputs="value:c_pp.value" uid="cr_i4" uid_parent="cr"/>
+      <Tunnel _id="In5" inputs="value:c_wl.value" uid="cr_i5" uid_parent="cr"/>
+      <Tunnel _id="In6" inputs="value:c_mmove.value" uid="cr_i6" uid_parent="cr"/>
+      <Tunnel _id="In7" inputs="value:c_mup.value" uid="cr_i7" uid_parent="cr"/>
+      <Tunnel _id="In8" inputs="value:c_kf.value" uid="cr_i8" uid_parent="cr"/>
+      <Tunnel _id="In9" inputs="value:c_noerr.value" uid="cr_i9" uid_parent="cr"/>
+      <Tunnel _id="In10" inputs="value:c_vi.value" uid="cr_i10" uid_parent="cr"/>
+      <Tunnel _id="In11" inputs="value:c_visok.value" uid="cr_i11" uid_parent="cr"/>
+      <Tunnel _id="In12" inputs="value:c_og.value" uid="cr_i12" uid_parent="cr"/>
+      <Tunnel _id="In13" inputs="value:c_fmove.value" uid="cr_i13" uid_parent="cr"/>
+      <Tunnel _id="In14" inputs="value:c_fup.value" uid="cr_i14" uid_parent="cr"/>
+      <Tunnel _id="In15" inputs="value:cp.px" uid="cr_i15" uid_parent="cr"/>
+      <Tunnel _id="In16" inputs="value:cp.lx" uid="cr_i16" uid_parent="cr"/>
+      <Tunnel _id="In18" inputs="value:cp.py" uid="cr_i18" uid_parent="cr"/>
+      <Tunnel _id="In19" inputs="value:cp.ly" uid="cr_i19" uid_parent="cr"/>
+      <Tunnel _id="In17" inputs="value:cp.known?" uid="cr_i17" uid_parent="cr"/>
+      <CaseFrame label="Closed while holding a button\3A release it by what it was on" selector="True" selectout="" uid="crt" uid_parent="cr">
+        <Tunnel _id="In1" outputs="value:r_c.value" uid="r_c" uid_parent="crt"/>
+        <Tunnel _id="In2" outputs="value:r_geo.value" uid="r_geo" uid_parent="crt"/>
+        <Tunnel _id="In3" outputs="value:r_hw.value" uid="r_hw" uid_parent="crt"/>
+        <Tunnel _id="In4" outputs="value:r_pp.value" uid="r_pp" uid_parent="crt"/>
+        <Tunnel _id="In5" outputs="value:r_wl.value" uid="r_wl" uid_parent="crt"/>
+        <Tunnel _id="In6" outputs="value:r_mmove.value" uid="r_mmove" uid_parent="crt"/>
+        <Tunnel _id="In7" outputs="value:r_mup.value" uid="r_mup" uid_parent="crt"/>
+        <Tunnel _id="In8" outputs="value:r_kf.value" uid="r_kf" uid_parent="crt"/>
+        <Tunnel _id="In9" outputs="value:r_noerr.value" uid="r_noerr" uid_parent="crt"/>
+        <Tunnel _id="In10" outputs="value:r_vi.value" uid="r_vi" uid_parent="crt"/>
+        <Tunnel _id="In11" outputs="value:r_visok.value" uid="r_visok" uid_parent="crt"/>
+        <Tunnel _id="In12" outputs="value:r_og.value" uid="r_og" uid_parent="crt"/>
+        <Tunnel _id="In13" outputs="value:r_fmove.value" uid="r_fmove" uid_parent="crt"/>
+        <Tunnel _id="In14" outputs="value:r_fup.value" uid="r_fup" uid_parent="crt"/>
+        <Tunnel _id="In15" outputs="value:r_px.value" uid="r_px" uid_parent="crt"/>
+        <Tunnel _id="In16" outputs="value:r_lx.value" uid="r_lx" uid_parent="crt"/>
+        <Tunnel _id="In18" outputs="value:r_py.value" uid="r_py" uid_parent="crt"/>
+        <Tunnel _id="In19" outputs="value:r_ly.value" uid="r_ly" uid_parent="crt"/>
+        <Tunnel _id="In17" outputs="value:r_known.value" uid="r_known" uid_parent="crt"/>
+        <Node _name="And" inputs="x:r_visok.value,y:r_known.value" outputs="x .and. y?:look.v" uid="look" uid_parent="crt"/>
+        <Structure _name="Case Structure" selectin="look.v" uid="cl2" uid_parent="crt">
+          <Tunnel _id="In1" inputs="value:r_vi.value" uid="cl2_i1" uid_parent="cl2"/>
+          <Tunnel _id="In2" inputs="value:r_og.value" uid="cl2_i2" uid_parent="cl2"/>
+          <Tunnel _id="In3" inputs="value:r_px.value" uid="cl2_i3" uid_parent="cl2"/>
+          <Tunnel _id="In4" inputs="value:r_py.value" uid="cl2_i4" uid_parent="cl2"/>
+          <CaseFrame label="A VI of this LabVIEW\2C UI thread free\3A ask VI Server" selector="True" selectout="" uid="cl2t" uid_parent="cl2">
+            <Tunnel _id="In1" outputs="value:v_vi.value" uid="v_vi" uid_parent="cl2t"/>
+            <Tunnel _id="In2" outputs="value:v_og.value" uid="v_og" uid_parent="cl2t"/>
+            <Tunnel _id="In3" outputs="value:v_px.value" uid="v_px" uid_parent="cl2t"/>
+            <Tunnel _id="In4" outputs="value:v_py.value" uid="v_py" uid_parent="cl2t"/>
+            <Call inputs="VI:v_vi.value,origin:v_og.value,point x:v_px.value,point y:v_py.value" outputs="found?:cap.found?,boolean?:cap.boolean?,error out:cap.error out" target="RemoteVI Control At Point.vi" uid="cap" uid_parent="cl2t"/>
+            <Node _name="Unbundle By Name" fields="status" inputs="input cluster:cap.error out" outputs="status:caps.status" uid="caps" uid_parent="cl2t"/>
+            <Node _name="Not" inputs="x:caps.status" outputs=".not. x?:capok.v" uid="capok" uid_parent="cl2t"/>
+            <Tunnel _id="Out1" inputs="value:capok.v" uid="v_o1" uid_parent="cl2t"/>
+            <Tunnel _id="Out2" inputs="value:cap.boolean?" uid="v_o2" uid_parent="cl2t"/>
+          </CaseFrame>
+          <CaseFrame selector="False" selectout="" uid="cl2f" uid_parent="cl2">
+            <Tunnel _id="In1" outputs="value:" uid="w_vi" uid_parent="cl2f"/>
+            <Tunnel _id="In2" outputs="value:" uid="w_og" uid_parent="cl2f"/>
+            <Tunnel _id="In3" outputs="value:" uid="w_pt" uid_parent="cl2f"/>
+            <Tunnel _id="In4" outputs="value:" uid="w_py" uid_parent="cl2f"/>
+            <Constant outputs="value:wf.value" type="bool" uid="wf" uid_parent="cl2f" value="false"/>
+            <Tunnel _id="Out1" inputs="value:wf.value" uid="w_o1" uid_parent="cl2f"/>
+            <Tunnel _id="Out2" inputs="value:wf.value" uid="w_o2" uid_parent="cl2f"/>
+          </CaseFrame>
+          <Tunnel _id="Out1" outputs="value:cl2_o1.value" uid="cl2_o1" uid_parent="cl2"/>
+          <Tunnel _id="Out2" outputs="value:cl2_o2.value" uid="cl2_o2" uid_parent="cl2"/>
+        </Structure>
+        <Node _name="Not Equal?" inputs="x:r_px.value,y:r_lx.value" outputs="x != y?:mx.v" uid="mx" uid_parent="crt"/>
+        <Node _name="Not Equal?" inputs="x:r_py.value,y:r_ly.value" outputs="x != y?:my.v" uid="my" uid_parent="crt"/>
+        <Node _name="Or" inputs="x:mx.v,y:my.v" outputs="x .or. y?:moved.v" uid="moved" uid_parent="crt"/>
+        <Node _name="Not" inputs="x:moved.v" outputs=".not. x?:still.v" uid="still" uid_parent="crt"/>
+        <Node _name="Select" inputs="t:cl2_o2.value,s:cl2_o1.value,f:still.v" outputs="s? t\3Af:outside.v" uid="outside" uid_parent="crt"/>
+        <Node _name="Format Into String" inputs="format string:r_fmove.value,input 1:r_lx.value,input 2:r_ly.value" outputs="resulting string:fm.s" uid="fm" uid_parent="crt"/>
+        <Node _name="Format Into String" inputs="format string:r_fup.value,input 1:r_lx.value,input 2:r_ly.value" outputs="resulting string:fu.s" uid="fu" uid_parent="crt"/>
+        <Node _name="Select" inputs="t:r_mmove.value,s:outside.v,f:fm.s" outputs="s? t\3Af:t1.v" uid="t1" uid_parent="crt"/>
+        <Node _name="Select" inputs="t:r_mup.value,s:outside.v,f:fu.s" outputs="s? t\3Af:t2.v" uid="t2" uid_parent="crt"/>
+        <Node _name="Unbundle By Name" fields="seq,acked,tracking,mods,mods set,popup since,key window" inputs="input cluster:r_c.value" outputs="seq:ru.seq,acked:ru.acked,tracking:ru.tracking,mods:ru.mods,mods set:ru.mods set,popup since:ru.popup since,key window:ru.key window" uid="ru" uid_parent="crt"/>
+        <Call inputs="geo:r_geo.value,hWnd:r_hw.value,popups:r_pp.value,popup since:ru.popup since" outputs="panel:rp.panel,popup since out:" target="RemoteVI Client Panel.vi" uid="rp" uid_parent="crt"/>
+        <Call inputs="text:t1.v,acked:ru.acked,tracking:ru.tracking,seq:ru.seq,panel:rp.panel,error in:r_noerr.value,popups:r_pp.value,mods:ru.mods,mods set:ru.mods set,popup since:ru.popup since,windows:r_wl.value,key window:ru.key window,view only?:r_kf.value" outputs="acked out:,tracking out:h1.tracking out,clicked?:,popups out:h1.popups out,mods out:h1.mods out,mods set out:h1.mods set out,key window out:h1.key window out,error out:h1.error out" target="RemoteVI Handle Text Message.vi" uid="h1" uid_parent="crt"/>
+        <Call inputs="text:t2.v,acked:ru.acked,tracking:h1.tracking out,seq:ru.seq,panel:rp.panel,error in:h1.error out,popups:h1.popups out,mods:h1.mods out,mods set:h1.mods set out,popup since:ru.popup since,windows:r_wl.value,key window:h1.key window out,view only?:r_kf.value" outputs="acked out:,tracking out:,clicked?:,popups out:,mods out:,mods set out:h2.mods set out,key window out:,error out:" target="RemoteVI Handle Text Message.vi" uid="h2" uid_parent="crt"/>
+        <Node _name="Bundle By Name" fields="tracking,mods set" inputs="input cluster:r_c.value,tracking:r_kf.value,mods set:h2.mods set out" outputs="output cluster:rc.v" uid="rc" uid_parent="crt"/>
+        <Tunnel _id="Out1" inputs="value:rc.v" uid="r_o1" uid_parent="crt"/>
+      </CaseFrame>
+      <CaseFrame selector="False" selectout="" uid="crf" uid_parent="cr">
+        <Tunnel _id="In1" outputs="value:s_c.value" uid="s_c" uid_parent="crf"/>
+        <Tunnel _id="In2" outputs="value:" uid="s_geo" uid_parent="crf"/>
+        <Tunnel _id="In3" outputs="value:" uid="s_hw" uid_parent="crf"/>
+        <Tunnel _id="In4" outputs="value:" uid="s_pp" uid_parent="crf"/>
+        <Tunnel _id="In5" outputs="value:" uid="s_wl" uid_parent="crf"/>
+        <Tunnel _id="In6" outputs="value:" uid="s_mmove" uid_parent="crf"/>
+        <Tunnel _id="In7" outputs="value:" uid="s_mup" uid_parent="crf"/>
+        <Tunnel _id="In8" outputs="value:" uid="s_kf" uid_parent="crf"/>
+        <Tunnel _id="In9" outputs="value:" uid="s_noerr" uid_parent="crf"/>
+        <Tunnel _id="In10" outputs="value:" uid="s_vi" uid_parent="crf"/>
+        <Tunnel _id="In11" outputs="value:" uid="s_visok" uid_parent="crf"/>
+        <Tunnel _id="In12" outputs="value:" uid="s_og" uid_parent="crf"/>
+        <Tunnel _id="In13" outputs="value:" uid="s_fmove" uid_parent="crf"/>
+        <Tunnel _id="In14" outputs="value:" uid="s_fup" uid_parent="crf"/>
+        <Tunnel _id="In15" outputs="value:" uid="s_press" uid_parent="crf"/>
+        <Tunnel _id="In16" outputs="value:" uid="s_last" uid_parent="crf"/>
+        <Tunnel _id="In18" outputs="value:" uid="s_py" uid_parent="crf"/>
+        <Tunnel _id="In19" outputs="value:" uid="s_ly" uid_parent="crf"/>
+        <Tunnel _id="In17" outputs="value:" uid="s_known" uid_parent="crf"/>
+        <Tunnel _id="Out1" inputs="value:s_c.value" uid="s_o1" uid_parent="crf"/>
+      </CaseFrame>
+      <Tunnel _id="Out1" outputs="value:cr_o1.value" uid="cr_o1" uid_parent="cr"/>
+    </Structure>
+    <Tunnel _id="Out1" inputs="value:cr_o1.value" mode="index" outputs="value:out.value" uid="out" uid_parent="fc"/>
+    <Tunnel _id="Out2" inputs="value:open.v" mode="index" outputs="value:opens.value" uid="opens" uid_parent="fc"/>
+  </Structure>
+  <Node _name="Array Size" inputs="array:cl.value" outputs="size(s):ncl.v" uid="ncl" uid_parent="root"/>
+  <Node _name="Greater Than 0?" inputs="x:ncl.v" outputs="x &gt; 0?:some.v" uid="some" uid_parent="root"/>
+  <Node _name="Or Array Elements" inputs="Boolean array:opens.value" outputs="logical OR:anyopen.v" uid="anyopen" uid_parent="root"/>
+  <Node _name="Not" inputs="x:anyopen.v" outputs=".not. x?:allgone.v" uid="allgone" uid_parent="root"/>
+  <Node _name="Array Size" inputs="array:hid.value" outputs="size(s):nhid.v" uid="nhid" uid_parent="root"/>
+  <Node _name="Greater Than 0?" inputs="x:nhid.v" outputs="x &gt; 0?:hidden.v" uid="hidden" uid_parent="root"/>
+  <Node _name="And" inputs="x:some.v,y:allgone.v" outputs="x .and. y?:lastgone.v" uid="lastgone" uid_parent="root"/>
+  <Node _name="Not" inputs="x:nopop.v" outputs=".not. x?:popopen.v" uid="popopen" uid_parent="root"/>
+  <Node _name="Or" inputs="x:hidden.v,y:popopen.v" outputs="x .or. y?:anypop.v" uid="anypop" uid_parent="root"/>
+  <Node _name="And" inputs="x:lastgone.v,y:anypop.v" outputs="x .and. y?:cancel.v" uid="cancel" uid_parent="root"/>
+  <Structure _name="Case Structure" selectin="cancel.v" uid="cc" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:hw.value" uid="cc_i1" uid_parent="cc"/>
+    <Tunnel _id="In2" inputs="value:noerr.value" uid="cc_i2" uid_parent="cc"/>
+    <CaseFrame label="The last client left a popup open\3A close it" selector="True" selectout="" uid="cct" uid_parent="cc">
+      <Tunnel _id="In1" outputs="value:x_hw.value" uid="x_hw" uid_parent="cct"/>
+      <Tunnel _id="In2" outputs="value:x_ne.value" uid="x_ne" uid_parent="cct"/>
+      <Constant _name="WM_CANCELMODE" outputs="value:kcm.value" type="uint32" uid="kcm" uid_parent="cct" value="31"/>
+      <Call inputs="hWnd:x_hw.value,Msg:kcm.value,error in:x_ne.value" outputs="return value:,result:,error out:" target="user32 SendMessageTimeoutW.vi" uid="smt" uid_parent="cct"/>
+    </CaseFrame>
+    <CaseFrame selector="False" selectout="" uid="ccf" uid_parent="cc">
+      <Tunnel _id="In1" outputs="value:" uid="y_hw" uid_parent="ccf"/>
+      <Tunnel _id="In2" outputs="value:" uid="y_ne" uid_parent="ccf"/>
+    </CaseFrame>
+  </Structure>
+  <Indicator _name="clients out" conIdx="4" connection="recommended" description="The clients\3A a released one no longer tracking." inputs="value:out.value" type="array{cluster{uint32.connection,string.rx buffer,uint32.seq,uint32.acked,array.2{uint32}.last sent,bool.tracking,bool.closed,uint8.mods,uint8.mods set,uint32.popup since,string.windows sent,array{cluster{uint64.id,array.2{uint32}.pixels}}.window frames,uint64.key window,string.address,double.since,double.last input,double.bytes,bool.view only}}" uid="o_cl" uid_parent="root" value="[]"/>
+</VI>

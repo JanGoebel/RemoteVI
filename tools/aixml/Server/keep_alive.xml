@@ -1,0 +1,59 @@
+<VI _name="RemoteVI Keep Alive.vi" description="Finds the clients that went away without closing their connection (a phone that slept\2C a network that vanished) and keeps idle ones alive (docs\5Cprotocol.md section 5\2C keep-alive)\3A a static panel sends no frames\2C so a client may send nothing for minutes\3B a browser answers a ping with a pong by itself. For every client RemoteVI Client Liveness.vi says how long it has been silent (any bytes count - acks\2C input\2C pongs): silent 15 s and not pinged within 15 s - it gets a ping (opcode 9\2C empty\2C 500 ms write timeout\3B a failed write closes it)\3B silent 45 s - it is marked closed\2C so RemoteVI Drop Closed Clients.vi frees its slot. A client already closed is forgotten by RemoteVI Client Liveness.vi and passed through. Connections are TCP refnums type-cast to U32.">
+  <Control _name="clients" conIdx="0" connection="required" description="The clients (same cluster as in RemoteVI Server Loop.vi)." outputs="value:cl.value" type="array{cluster{uint32.connection,string.rx buffer,uint32.seq,uint32.acked,array.2{uint32}.last sent,bool.tracking,bool.closed,uint8.mods,uint8.mods set,uint32.popup since,string.windows sent,array{cluster{uint64.id,array.2{uint32}.pixels}}.window frames,uint64.key window,string.address,double.since,double.last input,double.bytes,bool.view only}}" uid="cl" uid_parent="root" value="[]"/>
+  <Control _name="now" conIdx="5" connection="required" description="Tick Count (ms) of this iteration." outputs="value:now.value" type="uint32" uid="now" uid_parent="root" value="0"/>
+  <Structure _name="For Loop" count="" label="Never runs\3A TCP refnum type only" maxin="tn0.value" maxout="" uid="tpl" uid_parent="root">
+    <Constant outputs="value:tp0.value" type="uint16" uid="tp0" uid_parent="tpl" value="0"/>
+    <Node _name="TCP Open Connection" inputs="remote port or service name:tp0.value" outputs="connection ID:toc.connection ID" uid="toc" uid_parent="tpl"/>
+    <Tunnel _id="Out1" inputs="value:toc.connection ID" outputs="value:tplo.value" uid="tplo" uid_parent="tpl"/>
+  </Structure>
+  <Constant outputs="value:tn0.value" type="int32" uid="tn0" uid_parent="root" value="0"/>
+  <Constant _name="ping" outputs="value:op9.value" type="uint8" uid="op9" uid_parent="root" value="9"/>
+  <Constant outputs="value:nopl.value" type="string" uid="nopl" uid_parent="root" value=""/>
+  <Call inputs="opcode:op9.value,payload:nopl.value" outputs="frame:pf.frame" target="RemoteVI WS Encode Server Frame.vi" uid="pf" uid_parent="root"/>
+  <Constant _name="write timeout ms" outputs="value:wto.value" type="int32" uid="wto" uid_parent="root" value="500"/>
+  <Constant outputs="value:kf.value" type="bool" uid="kf" uid_parent="root" value="false"/>
+  <Structure _name="For Loop" count="" label="Every client" maxin="" maxout="" uid="fc" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:cl.value" mode="index" outputs="value:c.value" uid="c" uid_parent="fc"/>
+    <Tunnel _id="In2" inputs="value:now.value" outputs="value:c_now.value" uid="c_now" uid_parent="fc"/>
+    <Tunnel _id="In3" inputs="value:tplo.value" outputs="value:c_tpl.value" uid="c_tpl" uid_parent="fc"/>
+    <Tunnel _id="In4" inputs="value:pf.frame" outputs="value:c_pf.value" uid="c_pf" uid_parent="fc"/>
+    <Tunnel _id="In5" inputs="value:wto.value" outputs="value:c_wto.value" uid="c_wto" uid_parent="fc"/>
+    <Tunnel _id="In6" inputs="value:kf.value" outputs="value:c_kf.value" uid="c_kf" uid_parent="fc"/>
+    <Node _name="Unbundle By Name" fields="connection,closed" inputs="input cluster:c.value" outputs="connection:cu.connection,closed:cu.closed" uid="cu" uid_parent="fc"/>
+    <Call inputs="connection:cu.connection,now:c_now.value,heard?:c_kf.value,forget?:cu.closed" outputs="ping?:lv.ping?,dead?:lv.dead?,silent ms:" target="RemoteVI Client Liveness.vi" uid="lv" uid_parent="fc"/>
+    <Node _name="Not" inputs="x:cu.closed" outputs=".not. x?:open.v" uid="open" uid_parent="fc"/>
+    <Node _name="And" inputs="x:lv.ping?,y:open.v" outputs="x .and. y?:sendp.v" uid="sendp" uid_parent="fc"/>
+    <Structure _name="Case Structure" selectin="sendp.v" uid="cp" uid_parent="fc">
+      <Tunnel _id="In1" inputs="value:cu.connection" uid="cp_i1" uid_parent="cp"/>
+      <Tunnel _id="In2" inputs="value:c_tpl.value" uid="cp_i2" uid_parent="cp"/>
+      <Tunnel _id="In3" inputs="value:c_pf.value" uid="cp_i3" uid_parent="cp"/>
+      <Tunnel _id="In4" inputs="value:c_wto.value" uid="cp_i4" uid_parent="cp"/>
+      <Tunnel _id="In5" inputs="value:c_kf.value" uid="cp_i5" uid_parent="cp"/>
+      <CaseFrame label="Silent 15 s\3A ping" selector="True" selectout="" uid="cpt" uid_parent="cp">
+        <Tunnel _id="In1" outputs="value:p_cn.value" uid="p_cn" uid_parent="cpt"/>
+        <Tunnel _id="In2" outputs="value:p_tpl.value" uid="p_tpl" uid_parent="cpt"/>
+        <Tunnel _id="In3" outputs="value:p_pf.value" uid="p_pf" uid_parent="cpt"/>
+        <Tunnel _id="In4" outputs="value:p_wto.value" uid="p_wto" uid_parent="cpt"/>
+        <Tunnel _id="In5" outputs="value:" uid="p_kf" uid_parent="cpt"/>
+        <Node _name="Type Cast" inputs="x:p_cn.value,type:p_tpl.value" outputs="*(type *) &amp;x:pconn.*(type *) &amp;x" uid="pconn" uid_parent="cpt"/>
+        <Node _name="TCP Write" inputs="connection ID:pconn.*(type *) &amp;x,data in:p_pf.value,?parm9:p_wto.value" outputs="error out:pw.error out" uid="pw" uid_parent="cpt"/>
+        <Node _name="Unbundle By Name" fields="status" inputs="input cluster:pw.error out" outputs="status:pws.status" uid="pws" uid_parent="cpt"/>
+        <Tunnel _id="Out1" inputs="value:pws.status" uid="p_o1" uid_parent="cpt"/>
+      </CaseFrame>
+      <CaseFrame selector="False" selectout="" uid="cpf" uid_parent="cp">
+        <Tunnel _id="In1" outputs="value:" uid="q_cn" uid_parent="cpf"/>
+        <Tunnel _id="In2" outputs="value:" uid="q_tpl" uid_parent="cpf"/>
+        <Tunnel _id="In3" outputs="value:" uid="q_pf" uid_parent="cpf"/>
+        <Tunnel _id="In4" outputs="value:" uid="q_wto" uid_parent="cpf"/>
+        <Tunnel _id="In5" outputs="value:q_kf.value" uid="q_kf" uid_parent="cpf"/>
+        <Tunnel _id="Out1" inputs="value:q_kf.value" uid="q_o1" uid_parent="cpf"/>
+      </CaseFrame>
+      <Tunnel _id="Out1" outputs="value:cp_o1.value" uid="cp_o1" uid_parent="cp"/>
+    </Structure>
+    <Node _name="Or" inputs="x:cu.closed,y:lv.dead?" outputs="x .or. y?:cd.v" uid="cd" uid_parent="fc"/>
+    <Node _name="Or" inputs="x:cd.v,y:cp_o1.value" outputs="x .or. y?:cls.v" uid="cls" uid_parent="fc"/>
+    <Node _name="Bundle By Name" fields="closed" inputs="input cluster:c.value,closed:cls.v" outputs="output cluster:nc.v" uid="nc" uid_parent="fc"/>
+    <Tunnel _id="Out1" inputs="value:nc.v" mode="index" outputs="value:out.value" uid="out" uid_parent="fc"/>
+  </Structure>
+  <Indicator _name="clients out" conIdx="4" connection="recommended" description="The clients\3A a dead one and one whose ping could not be written are marked closed." inputs="value:out.value" type="array{cluster{uint32.connection,string.rx buffer,uint32.seq,uint32.acked,array.2{uint32}.last sent,bool.tracking,bool.closed,uint8.mods,uint8.mods set,uint32.popup since,string.windows sent,array{cluster{uint64.id,array.2{uint32}.pixels}}.window frames,uint64.key window,string.address,double.since,double.last input,double.bytes,bool.view only}}" uid="o_cl" uid_parent="root" value="[]"/>
+</VI>

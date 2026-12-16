@@ -22,7 +22,7 @@ import { parseArgs } from 'node:util';
 
 import { findHeadEnd, parseRequestHead, isWebSocketUpgrade, buildResponseHead, HttpError, SECURITY_HEADERS, tokenOk } from '../lib/http.mjs';
 import {
-  acceptKey, decodeClientFrame, encodeServerFrame, closePayload, WsError,
+  acceptKey, decodeClientFrame, encodeServerFrame, closePayload, WsError, keepAlive, PING_INTERVAL_MS, SILENCE_LIMIT_MS,
   OP_TEXT, OP_BINARY, OP_CLOSE, OP_PING, OP_PONG, CLOSE_NORMAL, CLOSE_POLICY, CLOSE_PROTOCOL_ERROR,
 } from '../lib/websocket.mjs';
 import { encodeFrame, encodeOverlay, encodeWindowFrame, windowsMessage, tipsMessage, parseInput, FRAMES_IN_FLIGHT } from '../lib/protocol.mjs';
@@ -37,7 +37,8 @@ const MAX_CLIENTS = 8;
 export function startServer(opts = {}) {
   const cfg = {
     port: 8090, host: '127.0.0.1', fps: 30, viewOnly: false, log: console.log, token: crypto.randomBytes(16).toString('hex'),
-    indexPath: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/index.html'),
+    pingMs: PING_INTERVAL_MS, limitMs: SILENCE_LIMIT_MS,
+    indexPath: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../source/Web/index.html'),
     ...opts,
   };
   // The toolkit embeds index.html as a string constant; read it once, like that.
@@ -114,8 +115,9 @@ export function startServer(opts = {}) {
       this.lastSent = null;
       this.closed = false;
       this.tracking = false;
+      this.heard = this.pinged = Date.now();   // keep-alive (protocol section 5)
       clients.add(this);
-      socket.on('data', (d) => this.onData(d));
+      socket.on('data', (d) => { this.heard = Date.now(); this.onData(d); });
       socket.on('close', () => this.onClose());
       this.write(OP_TEXT, 'title Simulated Panel.vi');
       this.write(OP_TEXT, `viewonly ${cfg.viewOnly ? 1 : 0}`);
@@ -150,6 +152,11 @@ export function startServer(opts = {}) {
       if (!fin || opcode !== OP_TEXT) return this.close(CLOSE_POLICY, 'only unfragmented text messages accepted');
       const msg = parseInput(payload.toString('latin1'));
       if (!msg) return; // malformed input is ignored, not fatal
+      if (msg.kind === 'mouse') {
+        // where the client pressed and where its pointer was last (RemoteVI Client Pointer.vi), for its departure
+        this.last = { x: msg.x, y: msg.y };
+        if ([0x201, 0x203, 0x204, 0x206, 0x207, 0x209].includes(msg.msg)) this.press = { x: msg.x, y: msg.y };
+      }
       if (msg.kind === 'close') {
         if (!cfg.viewOnly) panel.closeDialog(msg.id);
         return;
@@ -206,9 +213,29 @@ export function startServer(opts = {}) {
 
     onClose() {
       this.closed = true;
-      if (clients.delete(this)) cfg.log(`client disconnected (${clients.size})`);
+      if (!clients.delete(this)) return;
+      cfg.log(`client disconnected (${clients.size})`);
+      // Departures (protocol section 5): a press it held is released by what it was on - a Boolean outside, as a local
+      // user cancels a press by dragging off it, anything else in place at the client's last point, so a slider keeps
+      // its value - and a popup the last client leaves open is closed.
+      if (this.tracking && !panel.popup) {
+        const on = this.press ? panel.hit(this.press.x, this.press.y) : null;
+        const outside = on ? on.kind === 'boolean' : !(this.last && this.press && (this.last.x !== this.press.x || this.last.y !== this.press.y));
+        const [x, y] = outside ? [-10000, -10000] : [this.last.x, this.last.y];
+        for (const text of [`m 512 ${x} ${y} 1`, `m 514 ${x} ${y} 0`]) this.onWsFrame({ fin: true, opcode: OP_TEXT, payload: Buffer.from(text) });
+      }
+      if (!clients.size && panel.popup) panel.popup = null;
+    }
+
+    /** Keep-alive: ping a client silent for the ping interval, close one silent for the silence limit. */
+    keepAlive(now) {
+      const k = keepAlive(now - this.heard, now - this.pinged, { pingMs: cfg.pingMs, limitMs: cfg.limitMs });
+      if (k.dead) { this.socket.destroy(); this.onClose(); return; }
+      if (k.ping) { this.pinged = now; this.write(OP_PING, Buffer.alloc(0)); }
     }
   }
+  const keepAliveTimer = setInterval(() => { const now = Date.now(); for (const c of [...clients]) c.keepAlive(now); }, Math.min(1000, cfg.pingMs / 4));
+  keepAliveTimer.unref();
 
   // Popups go out as OVERLAY messages whenever they change, outside flow control
   // (they are small and rare). The LabVIEW server captures them with PrintWindow.
@@ -275,6 +302,7 @@ export function startServer(opts = {}) {
         url: `http://${cfg.host}:${port}/?t=${cfg.token}`, port, token: cfg.token, panel, posted,
         close: () => new Promise((r) => {
           clearInterval(timer);
+          clearInterval(keepAliveTimer);
           for (const c of clients) c.close(1001, 'server shutting down');
           server.close(() => r());
         }),
@@ -288,10 +316,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     options: {
       port: { type: 'string', default: '8090' }, host: { type: 'string', default: '127.0.0.1' },
       fps: { type: 'string', default: '30' }, 'view-only': { type: 'boolean', default: false }, token: { type: 'string' },
+      'ping-ms': { type: 'string', default: String(PING_INTERVAL_MS) }, 'silence-ms': { type: 'string', default: String(SILENCE_LIMIT_MS) },
     },
   });
   const srv = await startServer({
     port: Number(values.port), host: values.host, fps: Number(values.fps), viewOnly: values['view-only'],
+    pingMs: Number(values['ping-ms']), limitMs: Number(values['silence-ms']),
     ...(values.token ? { token: values.token } : {}),
   });
   console.log(`RemoteVI reference server: open ${srv.url}`);

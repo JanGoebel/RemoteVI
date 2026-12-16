@@ -1,0 +1,52 @@
+<VI _name="RemoteVI Client Liveness.vi" description="Keeps when each WebSocket client was last heard from and last pinged (docs\5Cprotocol.md section 5\2C keep-alive) - a functional global (a Feedback Node outside any loop\2C initialized on the first call only\2C so the list survives between calls of this non-reentrant VI)\2C keyed by the connection refnum (type-cast to U32\2C unique while it is open). RemoteVI Read Client Bytes.vi calls it with heard? TRUE whenever bytes arrived - any frame counts\2C a pong too. RemoteVI Keep Alive.vi asks it every iteration\3A dead? is TRUE once the client has been silent for silence limit ms (45 s)\3B ping? is TRUE when it has been silent for ping interval ms (15 s) and was last pinged at least that long ago - the ping is then counted as sent. A connection seen for the first time counts as heard and pinged now. The entry is removed when dead? is TRUE or forget? is TRUE (a closed client). Times are Tick Count (ms) values\3B the differences wrap correctly\2C and a time later than now (heard by RemoteVI Read Client Bytes.vi after the caller took now) counts as 0 ms ago. Reference\3A keepAlive() in tools\5Clib\5Cwebsocket.mjs\2C tests\5Cvectors\5Cwebsocket.json (keepAlive). Pure G\2C no I/O.">
+  <Control _name="connection" conIdx="0" connection="required" description="The client's TCP connection refnum\2C type-cast to U32." outputs="value:cn.value" type="uint32" uid="cn" uid_parent="root" value="0"/>
+  <Control _name="now" conIdx="5" connection="required" description="Tick Count (ms) now." outputs="value:now.value" type="uint32" uid="now" uid_parent="root" value="0"/>
+  <Control _name="heard?" conIdx="7" connection="recommended" description="TRUE\3A bytes arrived from the client now." outputs="value:hd.value" type="bool" uid="hd" uid_parent="root" value="false"/>
+  <Control _name="forget?" conIdx="9" connection="recommended" description="TRUE\3A the client is closed\3B its entry is removed." outputs="value:fg.value" type="bool" uid="fg" uid_parent="root" value="false"/>
+  <Control _name="ping interval ms" conIdx="1" connection="optional" description="A client silent this long gets a ping\2C at most one per interval." outputs="value:pint.value" type="uint32" uid="pint" uid_parent="root" value="15000"/>
+  <Control _name="silence limit ms" conIdx="2" connection="optional" description="A client silent this long is dead." outputs="value:slim.value" type="uint32" uid="slim" uid_parent="root" value="45000"/>
+  <Control _name="nothing yet" connection="optional" description="Not on the connector pane\3A the initial value of the list (a diagram constant of this type is drawn many elements wide)." outputs="value:init.value" type="array{cluster{uint32.connection,uint32.heard,uint32.pinged}}" uid="init" uid_parent="root" value="[]"/>
+  <Node _name="Feedback Node" inputs="initializer:init.value,next value:nx.v" outputs="previous value:fb.previous value" uid="fb" uid_parent="root"/>
+  <Structure _name="For Loop" count="" label="Connections of the entries" maxin="" maxout="" uid="fl" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:fb.previous value" mode="index" outputs="value:e.value" uid="e" uid_parent="fl"/>
+    <Node _name="Unbundle By Name" fields="connection" inputs="input cluster:e.value" outputs="connection:ec.connection" uid="ec" uid_parent="fl"/>
+    <Tunnel _id="Out1" inputs="value:ec.connection" mode="index" outputs="value:conns.value" uid="conns" uid_parent="fl"/>
+  </Structure>
+  <Node _name="Search 1D Array" inputs="1D array:conns.value,element:cn.value" outputs="index of element:ix.v" uid="ix" uid_parent="root"/>
+  <Constant outputs="value:k0.value" type="int32" uid="k0" uid_parent="root" value="0"/>
+  <Node _name="Greater Or Equal?" inputs="x:ix.v,y:k0.value" outputs="x &gt;= y?:has.v" uid="has" uid_parent="root"/>
+  <Node _name="Index Array" inputs="array:fb.previous value,index:ix.v" outputs="element:old.v" uid="old" uid_parent="root"/>
+  <Constant _name="empty entry" outputs="value:e0.value" type="cluster{uint32.connection,uint32.heard,uint32.pinged}" uid="e0" uid_parent="root" value="[0,0,0]"/>
+  <Node _name="Bundle By Name" fields="connection,heard,pinged" inputs="input cluster:e0.value,connection:cn.value,heard:now.value,pinged:now.value" outputs="output cluster:fresh.v" uid="fresh" uid_parent="root"/>
+  <Node _name="Select" inputs="t:old.v,s:has.v,f:fresh.v" outputs="s? t\3Af:cur.v" uid="cur" uid_parent="root"/>
+  <Node _name="Unbundle By Name" fields="heard,pinged" inputs="input cluster:cur.v" outputs="heard:cu.heard,pinged:cu.pinged" uid="cu" uid_parent="root"/>
+  <Node _name="Select" inputs="t:now.value,s:hd.value,f:cu.heard" outputs="s? t\3Af:hrd.v" uid="hrd" uid_parent="root"/>
+  <Node _name="Subtract" inputs="x:now.value,y:hrd.v" outputs="x-y:rsilent.v" uid="rsilent" uid_parent="root"/>
+  <Node _name="Subtract" inputs="x:now.value,y:cu.pinged" outputs="x-y:rsince.v" uid="rsince" uid_parent="root"/>
+  <Constant _name="later than now" outputs="value:kneg.value" type="uint32" uid="kneg" uid_parent="root" value="2147483648"/>
+  <Constant outputs="value:kz.value" type="uint32" uid="kz" uid_parent="root" value="0"/>
+  <Node _name="Greater Or Equal?" inputs="x:rsilent.v,y:kneg.value" outputs="x &gt;= y?:sneg.v" uid="sneg" uid_parent="root"/>
+  <Node _name="Select" inputs="t:kz.value,s:sneg.v,f:rsilent.v" outputs="s? t\3Af:silent.v" uid="silent" uid_parent="root"/>
+  <Node _name="Greater Or Equal?" inputs="x:rsince.v,y:kneg.value" outputs="x &gt;= y?:pneg.v" uid="pneg" uid_parent="root"/>
+  <Node _name="Select" inputs="t:kz.value,s:pneg.v,f:rsince.v" outputs="s? t\3Af:sinceping.v" uid="sinceping" uid_parent="root"/>
+  <Node _name="Greater Or Equal?" inputs="x:silent.v,y:slim.value" outputs="x &gt;= y?:dead.v" uid="dead" uid_parent="root"/>
+  <Node _name="Greater Or Equal?" inputs="x:silent.v,y:pint.value" outputs="x &gt;= y?:quiet.v" uid="quiet" uid_parent="root"/>
+  <Node _name="Greater Or Equal?" inputs="x:sinceping.v,y:pint.value" outputs="x &gt;= y?:due.v" uid="due" uid_parent="root"/>
+  <Node _name="Not" inputs="x:dead.v" outputs=".not. x?:alive.v" uid="alive" uid_parent="root"/>
+  <Node _name="And" inputs="x:quiet.v,y:due.v" outputs="x .and. y?:qd.v" uid="qd" uid_parent="root"/>
+  <Node _name="And" inputs="x:qd.v,y:alive.v" outputs="x .and. y?:ping.v" uid="ping" uid_parent="root"/>
+  <Node _name="Select" inputs="t:now.value,s:ping.v,f:cu.pinged" outputs="s? t\3Af:png.v" uid="png" uid_parent="root"/>
+  <Node _name="Bundle By Name" fields="heard,pinged" inputs="input cluster:cur.v,heard:hrd.v,pinged:png.v" outputs="output cluster:upd.v" uid="upd" uid_parent="root"/>
+  <Node _name="Replace Array Subset" inputs="array:fb.previous value,index:ix.v,new element/subarray:upd.v" outputs="output array:rp.v" uid="rp" uid_parent="root"/>
+  <Node _name="Build Array" inputs="array:fb.previous value,element:upd.v" outputs="appended array:ap.v" uid="ap" uid_parent="root"/>
+  <Node _name="Select" inputs="t:rp.v,s:has.v,f:ap.v" outputs="s? t\3Af:kept.v" uid="kept" uid_parent="root"/>
+  <Node _name="Array Size" inputs="array:fb.previous value" outputs="size(s):n.v" uid="n" uid_parent="root"/>
+  <Node _name="Select" inputs="t:ix.v,s:has.v,f:n.v" outputs="s? t\3Af:at.v" uid="at" uid_parent="root"/>
+  <Node _name="Delete From Array" inputs="array:kept.v,index:at.v" outputs="array w/ subset deleted:dl.v" uid="dl" uid_parent="root"/>
+  <Node _name="Or" inputs="x:dead.v,y:fg.value" outputs="x .or. y?:drop.v" uid="drop" uid_parent="root"/>
+  <Node _name="Select" inputs="t:dl.v,s:drop.v,f:kept.v" outputs="s? t\3Af:nx.v" uid="nx" uid_parent="root"/>
+  <FreeLabel comment="When each client was last heard from and pinged" uid="lbl" uid_parent="root"/>
+  <Indicator _name="ping?" conIdx="4" connection="recommended" description="Send this client a ping now (counted as sent)." inputs="value:ping.v" type="bool" uid="o_p" uid_parent="root" value="false"/>
+  <Indicator _name="dead?" conIdx="6" connection="recommended" description="The client has been silent for silence limit ms\3A close it." inputs="value:dead.v" type="bool" uid="o_d" uid_parent="root" value="false"/>
+  <Indicator _name="silent ms" conIdx="8" connection="recommended" description="How long the client has been silent." inputs="value:silent.v" type="uint32" uid="o_s" uid_parent="root" value="0"/>
+</VI>

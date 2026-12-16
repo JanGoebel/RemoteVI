@@ -171,6 +171,65 @@ test('the knob follows a drag', opts, async () => {
   await waitLog(([k, l, v]) => k === 'value' && l === 'Level' && v !== before, { since: s });
 });
 
+/** A second client presses at (x0, y0), moves along `steps` with the button held and leaves without releasing.
+ *  Returns the control's value at the client's last point and its value once the server released the press. */
+async function leaveWhileHolding(label, x0, y0, steps) {
+  const d = await connect();
+  const s = mark();
+  move(d, x0, y0); await sleep(60);
+  d.ws.send(`m 513 ${x0} ${y0} 1`); await sleep(150);
+  for (const [x, y] of steps) { d.ws.send(`m 512 ${x} ${y} 1`); await sleep(60); }
+  await sleep(150);
+  const held = readLog().slice(s).filter(([k, l]) => k === 'value' && l === label).map((v) => Number(v[2]));
+  d.ws.close();
+  await sleep(1500);
+  return { held, final: Number(current(label, 'NaN')) };
+}
+
+test('a client that leaves while dragging the slide leaves it at its last point, not at an end', opts, async () => {
+  await page(0);
+  const r = at('Rate');
+  // put the slide in the middle of its range through its digital display (below the track)
+  await click(c, r.x + 85, r.y + 66);
+  keyDown(c, VK.END, true); keyUp(c, VK.END, true);
+  for (let i = 0; i < 10; i++) { keyDown(c, VK.BACK); keyUp(c, VK.BACK); }
+  await typeText(c, '100000');
+  keyDown(c, VK.ENTER); keyUp(c, VK.ENTER);
+  await sleep(800);
+  // the thumb, a small triangle above the track, sits at the value: the track runs from r.x + 22 (1) to r.x + 136 (205.41k)
+  const tx = Math.round(r.x + 22 + (100000 / 205410.2) * 114), ty = r.y + 8;
+  const steps = [1, 2, 3, 4, 5].map((i) => [tx - i * 6, ty]);
+  const { held, final } = await leaveWhileHolding('Rate', tx, ty, steps);
+  // the value logged right after the last posted move (LabVIEW may also follow the real cursor between moves)
+  const atLast = held.filter((v) => v < 205000).at(-1);
+  assert.ok(atLast !== undefined, `values while held: ${held}`);
+  assert.equal(final, atLast, `Rate ${final} after the client left, ${atLast} at its last point (values while held ${held})`);
+});
+
+test('a client that leaves after a press on the slide without moving leaves its value', opts, async () => {
+  await page(0);
+  const r = at('Rate');
+  const v = Number(current('Rate', '1'));
+  const tx = Math.round(r.x + 22 + (v / 205410.2) * 114), ty = r.y + 8;
+  const { held, final } = await leaveWhileHolding('Rate', tx, ty, []);
+  const atPress = held.filter((x) => x < 205000).at(-1) ?? v;
+  assert.equal(final, atPress, `Rate ${final} after the client left, ${atPress} after its press (values while held ${held})`);
+  assert.ok(final > 1, 'not at the lower end');
+});
+
+test('a client that leaves while turning the knob leaves it at its last point', opts, async () => {
+  await page(0);
+  const r = at('Level');
+  const dx = Number(current('Level', '0')) > 50000 ? -30 : 30;
+  const x0 = r.cx, y0 = r.cy - 20;
+  const steps = [1, 2, 3, 4, 5, 6].map((i) => [Math.round(x0 + (dx * i) / 6), Math.round(y0 + (45 * i) / 6)]);
+  const { held, final } = await leaveWhileHolding('Level', x0, y0, steps);
+  // LabVIEW may also turn the knob after the real cursor between posted moves (measured: back to the value of the
+  // press): the value at the last posted move is the last one that is not that jump
+  const atLast = held.length > 1 && held.at(-1) === held[0] ? held.at(-2) : held.at(-1);
+  assert.equal(final, atLast, `Level ${final} after the client left, ${atLast} at its last point (values while held ${held})`);
+});
+
 /** Columns of the frame inside r with at least `min` yellow pixels: the line of Cursor 0 (plots and the
  *  cursor's own marker cross it, so the pixels are counted, not one run). */
 function cursorColumns(r, min = 80) {

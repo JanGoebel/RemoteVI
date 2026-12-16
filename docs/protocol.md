@@ -1,6 +1,6 @@
 # RemoteVI protocol, version 2
 
-This is the normative spec. The reference implementation is `tools/lib/protocol.mjs` (with `rects.mjs`, `websocket.mjs`, `http.mjs`), the reference server is `tools/mock-server/server.mjs`, and the browser side is `web/index.html`. Test vectors are in `tests/vectors/`.
+This is the normative spec. The reference implementation is `tools/lib/protocol.mjs` (with `rects.mjs`, `websocket.mjs`, `http.mjs`), the reference server is `tools/mock-server/server.mjs`, and the browser side is `source/Web/index.html`. Test vectors are in `tests/vectors/`.
 
 Version 2 replaces version 1's per-control model (layout, `set`, overlays, QOI tiles). The panel is a picture going one way and raw mouse and keyboard events going the other. Everything LabVIEW draws is shown as drawn, and everything a local user can click can be clicked remotely.
 
@@ -37,7 +37,7 @@ client                                   server
   │  ◄──────────────── FRAME seq 2 …       │  only what changed
 ```
 
-There is no handshake beyond the WebSocket upgrade. A client may send input as soon as the socket is open.
+There is no handshake beyond the WebSocket upgrade. A client may send input as soon as the socket is open. Every session starts from nothing: a new session gets an OVERLAY only while a popup is open, so a client drops what the previous session showed (popups, windows, tips, splitter bars) when that one ends, and acks a frame only on the session it came from.
 
 ## 3. Server → client
 
@@ -105,7 +105,7 @@ ASCII, single spaces, decimal integers. Anything malformed is **ignored**, not f
 | `a <seq>` | frame `seq` has been painted |
 | `m <msg> <x> <y> <wParam>` | mouse message `msg` at frame pixel (x, y) |
 | `k <msg> <wParam> <lParam>` | keyboard message `msg` |
-| `x <id>` | close window `id` (§7), like its title bar's close button |
+| `x <id>` | close window `id` (§7), like its title bar's close button; `x 0` closes the shared window itself, when it has a close box (`WS_SYSMENU`): the frame is the window below its title bar, so the client draws that title bar with the close button above the frame. The server posts `WM_SYSCOMMAND` `SC_CLOSE`, exactly what the close box sends (a LabVIEW VI then gets its Panel Close? event); without a close box nothing happens |
 | `s <id> <pos>` | move splitter bar `id` (§3.3) so that its left edge (vertical bar) or top edge (horizontal bar) is at frame coordinate `pos` (§4.5); `id` not negative |
 
 `msg`, `wParam` and `lParam` are **Win32 window-message values**. The server posts them to the panel's native window as they are. Only the server translates coordinates.
@@ -176,6 +176,18 @@ LabVIEW moves a splitter bar only while it tracks the real mouse: a posted butto
 
 A client acks each frame **after painting it**. The server sends a new frame to a client only while that client has fewer than **2** unacknowledged frames. A slow client or network therefore gets fewer, fresher frames, never a backlog. Each client is diffed against what *it* was last sent, so clients of different speeds don't hold each other back.
 
+**Keep-alive.** A client counts as heard from whenever any of its bytes arrive - acks, input, pongs. A static panel sends no frames, so a client may send nothing for minutes; one that has been silent for **15 s** gets a WebSocket ping (opcode 9, empty payload, at most one per 15 s), which a browser answers with a pong by itself. One silent for **45 s** is closed without a close frame, which frees its slot (§6): a phone that slept or a network that vanished closes no connection, and without this eight of them would have kept every later browser out with `503`. `keepAlive()` in `tools/lib/websocket.mjs`, `tests/vectors/websocket.json` → `keepAlive`; `RemoteVI Client Liveness.vi`, `RemoteVI Keep Alive.vi`.
+
+**Departures.** A client that goes away (any reason) leaves nothing behind (`RemoteVI Client Departures.vi`):
+
+* Shift, Ctrl and Alt it held are released (§4.4).
+* A mouse button it held - a press whose release never came, LabVIEW tracking it with the mouse capture - is released by what the press was on, as if the client had sent a move and the button-up (`RemoteVI Client Departures.vi`; the server keeps each client's last press and pointer position, `RemoteVI Client Pointer.vi`):
+  * a **Boolean** is released outside: a move and the button-up at frame point (-10000, -10000), far outside the window, as a local user cancels a press by dragging off it. A latched button does not fire then, and the next click of another user is not swallowed (measured: without a release the next click anywhere fired the latched button and was lost; a button-up outside without the move, or `WM_CANCELMODE`, fired it too);
+  * **anything else** - a slide, a knob, a scrollbar, a graph cursor, an empty place - is released in place, at the client's last point, so it keeps the value the client left it at (measured on the complex fixture: the old release outside sent the slide to its lower end and the knob to an arbitrary value; now both keep the value of the client's last move, and a press without a move keeps the value of the press).
+
+  Which control it was comes from VI Server (`RemoteVI Control At Point.vi`: the controls `RemoteVI Read Tips.vi` finds - every pane, the selected tab page, cluster elements, the VI in a subpanel - converted to frame coordinates) for a VI of the server's own LabVIEW, only while no popup and no modal window is open. Otherwise - a window of another process, also one reached over VI Server, a failed read, a busy UI thread - the pointer decides: moved since the press (a drag) in place, not moved outside. Not while a popup is open.
+* When the **last** client leaves while popups it opened are still open (hidden on the host), the server closes them (`WM_CANCELMODE`, sent): an invisible menu would keep LabVIEW's UI thread in its loop and swallow the local user's next click.
+
 ## 6. Limits
 
 | Limit | Value | Action |
@@ -184,6 +196,7 @@ A client acks each frame **after painting it**. The server sends a new frame to 
 | Unmasked client frame, RSV bits, unknown opcode, fragmented or oversized control frame | – | close `1002` |
 | Binary or fragmented client data message | – | close `1008` |
 | Concurrent clients | 8 | `503` on upgrade |
+| Client silent (no byte received) | 15 s / 45 s | ping / connection closed (§5) |
 
 ## 7. Other windows: dialogs, file dialogs, subVI panels
 
@@ -225,4 +238,4 @@ The first WINDOW FRAME of a window, and any after a size change, covers it compl
 
 **Input.** Mouse messages stay in main-frame coordinates; a listed window occupies its `x, y, w, h` there. The server routes a mouse message to the front-most window under the point (popups first, then windows in list order, then the panel) and converts it into that window's client coordinates. A client that lets the user drag a window to another place on screen converts pointer positions back, so the server always receives host-layout coordinates. Keyboard messages go where the host's keyboard would send them: to the front-most `modal` window if one is listed, else to the window that received the last button-down, else to the panel. So Enter or Escape answer a dialog right after it opened, as they would locally. `x <id>` posts `WM_SYSCOMMAND` with `SC_CLOSE` to a listed, closable window - what its title bar's close button sends, so the window closes as it would locally (a native dialog cancels); it is never sent to the published panel. A bare `WM_CLOSE` is not used: posted to LabVIEW's Two Button Dialog it destroyed the window while the dialog function kept waiting for an answer, which hung the calling VI (measured on LabVIEW 2025).
 
-**Client presentation** (`web/index.html`): each window is a floating box above the panel with an HTML title bar (caption, close button when `closable`) and its frame below, scaled like the panel. While a `modal` window is listed, the panel is dimmed and takes no input, as it does on the host. Title bars can be dragged to move a window out of the way on the client only; a window list in the top bar brings a window to the front. On narrow screens windows open centered and fitted to the width.
+**Client presentation** (`source/Web/index.html`): the shared window gets an HTML title bar above the frame (its title and a close button, `x 0`, hidden for a view-only client). Popups that open past the right or bottom edge of the view - a submenu opening to the right, a menu near the edge - are brought into view: the view scrolls so the popups and the point they open from move together, and when scrolling cannot show them whole it zooms out until they fit; the zoom returns when the popups close (the PNG sizes in the OVERLAY give their extent). Each other window is a floating box above the panel with an HTML title bar (caption, close button when `closable`) and its frame below, scaled like the panel. While a `modal` window is listed, the panel is dimmed and takes no input, as it does on the host. Title bars can be dragged to move a window out of the way on the client only; a window list in the top bar brings a window to the front. On narrow screens windows open centered and fitted to the width.

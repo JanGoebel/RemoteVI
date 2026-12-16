@@ -20,6 +20,20 @@ export const CLOSE_POLICY = 1008;
 /** Client -> server messages are small JSON; anything larger is hostile. */
 export const MAX_CLIENT_PAYLOAD = 64 * 1024;
 
+/**
+ * Keep-alive (docs/protocol.md section 5): a client counts as heard from whenever any of its bytes arrive (acks,
+ * input, pongs). One silent for PING_INTERVAL_MS gets a ping, at most one per interval; one silent for
+ * SILENCE_LIMIT_MS is closed, which frees its slot. Server/RemoteVI Client Liveness.vi, Keep Alive.vi.
+ */
+export const PING_INTERVAL_MS = 15000;
+export const SILENCE_LIMIT_MS = 45000;
+
+/** What the server does with a client silent for silentMs, last pinged sincePingMs ago: {ping, dead}. */
+export function keepAlive(silentMs, sincePingMs, { pingMs = PING_INTERVAL_MS, limitMs = SILENCE_LIMIT_MS } = {}) {
+  const dead = silentMs >= limitMs;
+  return { ping: !dead && silentMs >= pingMs && sincePingMs >= pingMs, dead };
+}
+
 export class WsError extends Error {
   constructor(code, message) {
     super(message);

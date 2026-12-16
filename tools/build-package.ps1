@@ -11,7 +11,8 @@
     2. Copies them to examples\Executables\<name>\ (git-ignored), from where the package installs
        them with the examples.
     3. Runs `vipm build package\RemoteVI.vipb` with the version number, a second time when VIPM Desktop fails
-       without an error of its own (empty response, no progress).
+       without an error of its own (empty response, no progress). With -CloseLabVIEW it stops VIPM Desktop
+       before that: a stuck one makes the second build wait for it as well.
     4. Checks the package: the files it must contain, and none of the repository's development files.
 
     Same script locally and in CI (.github/workflows/package.yml). Requirements: LabVIEW 2020 (64-bit)
@@ -94,6 +95,33 @@ function Assert-VipmPort([string]$Exe, [int]$Port) {
         throw "VIPM connects to $Exe on port $($list[$index]), but that LabVIEW's VI Server listens on $Port (LabVIEW.ini). Set the port in VIPM (Tools > Options > LabVIEW) to $Port."
     }
 }
+function Stop-VipmDesktop {
+    # A `vipm build` that ends with no progress leaves VIPM Desktop stuck ("Waiting for VI Package Builder to finish
+    # current task"), and the next `vipm build` then waits for that same VIPM until 'wait for VIPM startup' times out
+    # (CI, 2026-12-13). Stop it, so that vipm starts a new one. Closing its window does not do: VIPM then hides
+    # and keeps running.
+    foreach ($p in @(Get-Process 'VI Package Manager' -ErrorAction SilentlyContinue)) {
+        Write-Host "Stopping VI Package Manager (pid $($p.Id))..."
+        Stop-Process -Id $p.Id -Force
+        if (-not $p.WaitForExit(30000)) { throw "VI Package Manager (pid $($p.Id)) did not exit." }
+    }
+}
+
+function Save-VipmLogs([string]$Dir, [datetime]$Since) {
+    # VIPM Desktop writes its internal errors to ProgramData\JKI\VIPM\error, the CLI to VIPM-CLI\error
+    $logs = Join-Path $env:ProgramData 'JKI\VIPM'
+    $files = @(Get-ChildItem (Join-Path $logs 'error'), (Join-Path $logs 'VIPM-CLI\error') -File -ErrorAction SilentlyContinue |
+        Where-Object LastWriteTime -ge $Since)
+    if (-not $files) { return }
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    foreach ($f in $files) {
+        $name = $(if ($f.FullName -like '*\VIPM-CLI\*') { 'VIPM CLI ' } else { 'VIPM Desktop ' }) + $f.Name
+        Copy-Item $f.FullName (Join-Path $Dir $name)
+        Write-Host "-- $($f.FullName):"
+        Get-Content $f.FullName | Select-Object -Last 40 | ForEach-Object { Write-Host "   $_" }
+    }
+}
+
 $lvExe = Get-LabVIEWExe $LabVIEWVersion
 Assert-VipmPort $lvExe (Get-VIServerPort $lvExe)
 
@@ -149,8 +177,13 @@ for ($attempt = 1; $attempt -le $attempts; $attempt++) {
         Receive-Job $snapshots | ForEach-Object { Write-Host "$_" }
         Remove-Job $snapshots
     }
+    if ($vipmExit -ne 0 -and $WindowSnapshots) { Save-VipmLogs (Join-Path $builds "diag\attempt $attempt\vipm logs") $before }
     if ($vipmExit -eq 0 -or $retryExitCodes -notcontains $vipmExit) { break }
-    if ($attempt -lt $attempts) { Write-Warning "vipm build failed (exit code $vipmExit); building again." }
+    if ($attempt -lt $attempts) {
+        Write-Warning "vipm build failed (exit code $vipmExit); building again."
+        # Only where the script may quit programs (CI); locally the second build uses the running VIPM
+        if ($CloseLabVIEW) { Stop-VipmDesktop }
+    }
 }
 if ($vipmExit -ne 0) { throw "vipm build failed (exit code $vipmExit). If VIPM lists source VIs that must be closed, close them in LabVIEW $LabVIEWVersion (or pass -CloseLabVIEW)." }
 $vip = Get-ChildItem $builds -Filter "jgoebel_lib_remotevi-$fullVersion.vip" | Where-Object LastWriteTime -ge $before.AddSeconds(-5)

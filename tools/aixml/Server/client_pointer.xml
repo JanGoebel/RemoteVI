@@ -1,0 +1,46 @@
+<VI _name="RemoteVI Client Pointer.vi" description="Keeps where each WebSocket client last pressed a mouse button and where its pointer was last (frame coordinates) - a functional global (a Feedback Node outside any loop\2C initialized on the first call only\2C so the list survives between calls of this non-reentrant VI)\2C keyed by the connection refnum (type-cast to U32). RemoteVI Service Client.vi passes every text message of a client (text)\3A a mouse message (RemoteVI Parse Input.vi) sets last\2C a button-down or double click also press. RemoteVI Client Departures.vi asks with an empty text when the client has gone (forget? TRUE removes the entry)\3A where the press it never released was\2C and whether the pointer moved since (a drag). known? is FALSE when the client sent no mouse message. Pure G\2C no I/O.">
+  <Control _name="connection" conIdx="0" connection="required" description="The client's TCP connection refnum\2C type-cast to U32." outputs="value:cn.value" type="uint32" uid="cn" uid_parent="root" value="0"/>
+  <Control _name="text" conIdx="5" connection="recommended" description="One text message of the client\3B empty to only ask." outputs="value:tx.value" type="string" uid="tx" uid_parent="root" value=""/>
+  <Control _name="forget?" conIdx="7" connection="recommended" description="TRUE removes the client's entry after answering." outputs="value:fg.value" type="bool" uid="fg" uid_parent="root" value="false"/>
+  <Control _name="nothing yet" connection="optional" description="Not on the connector pane\3A the initial value of the list (a diagram constant of this type is drawn many elements wide)." outputs="value:init.value" type="array{cluster{uint32.connection,int32.press x,int32.press y,int32.last x,int32.last y}}" uid="init" uid_parent="root" value="[]"/>
+  <Control _name="button downs" connection="optional" description="Not on the connector pane\3A WM_LBUTTONDOWN\2C WM_LBUTTONDBLCLK\2C WM_RBUTTONDOWN\2C WM_RBUTTONDBLCLK\2C WM_MBUTTONDOWN\2C WM_MBUTTONDBLCLK." outputs="value:downs.value" type="array{uint32}" uid="downs" uid_parent="root" value="[513,515,516,518,519,521]"/>
+  <Node _name="Feedback Node" inputs="initializer:init.value,next value:nx.v" outputs="previous value:fb.previous value" uid="fb" uid_parent="root"/>
+  <Call inputs="text:tx.value" outputs="kind:pi.kind,msg:pi.msg,x:pi.x,y:pi.y,wParam:,lParam:,seq:,id:" target="RemoteVI Parse Input.vi" uid="pi" uid_parent="root"/>
+  <Constant _name="mouse" outputs="value:kmouse.value" type="uint16{invalid,mouse,key,ack,close,splitter}" uid="kmouse" uid_parent="root" value="1"/>
+  <Node _name="Equal?" inputs="x:pi.kind,y:kmouse.value" outputs="x = y?:ism.v" uid="ism" uid_parent="root"/>
+  <Node _name="Search 1D Array" inputs="1D array:downs.value,element:pi.msg" outputs="index of element:di.v" uid="di" uid_parent="root"/>
+  <Constant outputs="value:k0.value" type="int32" uid="k0" uid_parent="root" value="0"/>
+  <Node _name="Greater Or Equal?" inputs="x:di.v,y:k0.value" outputs="x &gt;= y?:isd0.v" uid="isd0" uid_parent="root"/>
+  <Node _name="And" inputs="x:isd0.v,y:ism.v" outputs="x .and. y?:isd.v" uid="isd" uid_parent="root"/>
+  <Structure _name="For Loop" count="" label="Connections of the entries" maxin="" maxout="" uid="fl" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:fb.previous value" mode="index" outputs="value:e.value" uid="e" uid_parent="fl"/>
+    <Node _name="Unbundle By Name" fields="connection" inputs="input cluster:e.value" outputs="connection:ec.connection" uid="ec" uid_parent="fl"/>
+    <Tunnel _id="Out1" inputs="value:ec.connection" mode="index" outputs="value:conns.value" uid="conns" uid_parent="fl"/>
+  </Structure>
+  <Node _name="Search 1D Array" inputs="1D array:conns.value,element:cn.value" outputs="index of element:ix.v" uid="ix" uid_parent="root"/>
+  <Node _name="Greater Or Equal?" inputs="x:ix.v,y:k0.value" outputs="x &gt;= y?:has.v" uid="has" uid_parent="root"/>
+  <Node _name="Index Array" inputs="array:fb.previous value,index:ix.v" outputs="element:old.v" uid="old" uid_parent="root"/>
+  <Constant _name="empty entry" outputs="value:e0.value" type="cluster{uint32.connection,int32.press x,int32.press y,int32.last x,int32.last y}" uid="e0" uid_parent="root" value="[0,0,0,0,0]"/>
+  <Node _name="Bundle By Name" fields="connection" inputs="input cluster:e0.value,connection:cn.value" outputs="output cluster:fresh.v" uid="fresh" uid_parent="root"/>
+  <Node _name="Select" inputs="t:old.v,s:has.v,f:fresh.v" outputs="s? t\3Af:cur.v" uid="cur" uid_parent="root"/>
+  <Node _name="Unbundle By Name" fields="press x,press y,last x,last y" inputs="input cluster:cur.v" outputs="press x:cu.px,press y:cu.py,last x:cu.lx,last y:cu.ly" uid="cu" uid_parent="root"/>
+  <Node _name="Select" inputs="t:pi.x,s:ism.v,f:cu.lx" outputs="s? t\3Af:nlx.v" uid="nlx" uid_parent="root"/>
+  <Node _name="Select" inputs="t:pi.y,s:ism.v,f:cu.ly" outputs="s? t\3Af:nly.v" uid="nly" uid_parent="root"/>
+  <Node _name="Select" inputs="t:pi.x,s:isd.v,f:cu.px" outputs="s? t\3Af:npx.v" uid="npx" uid_parent="root"/>
+  <Node _name="Select" inputs="t:pi.y,s:isd.v,f:cu.py" outputs="s? t\3Af:npy.v" uid="npy" uid_parent="root"/>
+  <Node _name="Bundle By Name" fields="press x,press y,last x,last y" inputs="input cluster:cur.v,press x:npx.v,press y:npy.v,last x:nlx.v,last y:nly.v" outputs="output cluster:upd.v" uid="upd" uid_parent="root"/>
+  <Node _name="Replace Array Subset" inputs="array:fb.previous value,index:ix.v,new element/subarray:upd.v" outputs="output array:rp.v" uid="rp" uid_parent="root"/>
+  <Node _name="Build Array" inputs="array:fb.previous value,element:upd.v" outputs="appended array:ap.v" uid="ap" uid_parent="root"/>
+  <Node _name="Select" inputs="t:rp.v,s:has.v,f:ap.v" outputs="s? t\3Af:stored.v" uid="stored" uid_parent="root"/>
+  <Node _name="Select" inputs="t:stored.v,s:ism.v,f:fb.previous value" outputs="s? t\3Af:kept.v" uid="kept" uid_parent="root"/>
+  <Node _name="Delete From Array" inputs="array:fb.previous value,index:ix.v" outputs="array w/ subset deleted:dl.v" uid="dl" uid_parent="root"/>
+  <Node _name="And" inputs="x:fg.value,y:has.v" outputs="x .and. y?:drop.v" uid="drop" uid_parent="root"/>
+  <Node _name="Select" inputs="t:dl.v,s:drop.v,f:kept.v" outputs="s? t\3Af:nx.v" uid="nx" uid_parent="root"/>
+  <Node _name="Or" inputs="x:has.v,y:ism.v" outputs="x .or. y?:known.v" uid="known" uid_parent="root"/>
+  <FreeLabel comment="Where each client pressed and where its pointer was last" uid="lbl" uid_parent="root"/>
+  <Indicator _name="press x" conIdx="4" connection="recommended" description="Frame x of the client's last button-down." inputs="value:npx.v" type="int32" uid="o_px" uid_parent="root" value="0"/>
+  <Indicator _name="press y" conIdx="6" connection="recommended" description="Frame y of the client's last button-down." inputs="value:npy.v" type="int32" uid="o_py" uid_parent="root" value="0"/>
+  <Indicator _name="last x" conIdx="8" connection="recommended" description="Frame x of the client's last mouse message." inputs="value:nlx.v" type="int32" uid="o_lx" uid_parent="root" value="0"/>
+  <Indicator _name="last y" conIdx="10" connection="recommended" description="Frame y of the client's last mouse message." inputs="value:nly.v" type="int32" uid="o_ly" uid_parent="root" value="0"/>
+  <Indicator _name="known?" conIdx="15" connection="recommended" description="The client sent a mouse message (press and last are valid)." inputs="value:known.v" type="bool" uid="o_k" uid_parent="root" value="false"/>
+</VI>

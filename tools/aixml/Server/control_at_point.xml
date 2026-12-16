@@ -1,0 +1,78 @@
+<VI _name="RemoteVI Control At Point.vi" description="Which kind of control of the published panel lies under a frame point - for RemoteVI Client Departures.vi\2C which releases the press of a client that left by what the press was on. The controls are found as RemoteVI Read Tips.vi finds them (RemoteVI Panel Controls.vi\3A every pane's top level\2C the selected tab page\2C cluster elements\2C two levels deep\2C and the controls of a VI shown in a subpanel when subpanels? is TRUE)\2C inner controls first\2C with the same coordinate conversion (Position and Bounds in its pane\2C CvtPaneToPanelCoords\2C CvtPanelToScreenCoords\2C minus the top-left of Panel Bounds\2C plus origin). found? is TRUE when a visible control holds the point\3B boolean? when the innermost one is a Boolean (To More Specific Class {LV.Boolean}). VI Server calls on the UI thread\3A call it only while no popup and no modal window is open. The front panel reference is closed through the error chain. A failed read gives error out (found? FALSE).">
+  <FreeLabel comment="The innermost visible control under the point" uid="lbl" uid_parent="root"/>
+  <Control _name="VI" conIdx="0" connection="required" description="The VI whose front panel is published." outputs="value:vi.value" type="ref{LV.VI}" uid="vi" uid_parent="root" value=""/>
+  <Control _name="origin" conIdx="5" connection="required" description="Where the panel area starts inside the frame (RemoteVI Get Panel Geometry.vi)." outputs="value:og.value" type="cluster{int32.x,int32.y}" uid="og" uid_parent="root" value="[0,0]"/>
+  <Control _name="point x" conIdx="7" connection="required" description="Frame x of the point." outputs="value:px.value" type="int32" uid="px" uid_parent="root" value="0"/>
+  <Control _name="point y" conIdx="1" connection="required" description="Frame y of the point." outputs="value:py.value" type="int32" uid="py" uid_parent="root" value="0"/>
+  <Control _name="subpanels?" conIdx="9" connection="recommended" description="TRUE (default) also looks at the controls of a VI shown in a subpanel." outputs="value:sb.value" type="bool" uid="sb" uid_parent="root" value="true"/>
+  <Control _name="error in" conIdx="11" connection="recommended" description="Standard error in\3B nothing is read on an incoming error." outputs="value:ei.value" type="cluster{bool.status,int32.code,string.source}" uid="ei" uid_parent="root" value="[false,0,]"/>
+  <Node _name="Property Node" fields="read+Front Panel,read+Front Panel Window\3APanel Bounds" inputs="reference:vi.value,error in (no error):ei.value" outputs="Front Panel:vp.fp,Front Panel Window\3APanel Bounds:vp.pb,reference out:,error out:vp.error out" type="{LV.VI}" uid="vp" uid_parent="root"/>
+  <Node _name="Unbundle By Name" fields="left,top" inputs="input cluster:vp.pb" outputs="left:ub0.l,top:ub0.t" uid="ub0" uid_parent="root"/>
+  <Node _name="Unbundle By Name" fields="x,y" inputs="input cluster:og.value" outputs="x:ug.x,y:ug.y" uid="ug" uid_parent="root"/>
+  <Node _name="Subtract" inputs="x:ug.x,y:ub0.l" outputs="x-y:dx.x-y" uid="dx" uid_parent="root"/>
+  <Node _name="Subtract" inputs="x:ug.y,y:ub0.t" outputs="x-y:dy.x-y" uid="dy" uid_parent="root"/>
+  <Call target="RemoteVI Panel Controls.vi" inputs="Panel:vp.fp,error in:vp.error out" outputs="Controls:pc.Controls,Panes:pc.Panes,error out:pc.error out" uid="pc" uid_parent="root"/>
+  <Constant _name="no controls" outputs="value:snone.value" type="array{ref{LV.Control}}" uid="snone" uid_parent="root" value="[]"/>
+  <Node _name="Select" inputs="t:pc.Controls,s:sb.value,f:snone.value" outputs="s? t\3Af:sn.v" uid="sn" uid_parent="root"/>
+  <Constant _name="subpanel class" outputs="value:csp.value" type="ref{LV.SubPanel}" uid="csp" uid_parent="root" value=""/>
+  <Structure _name="For Loop" count="" label="The controls of a VI shown in a subpanel (none when subpanels? is FALSE)" maxin="" maxout="" uid="fs" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:sn.v" mode="index" outputs="value:s_c.value" uid="s_c" uid_parent="fs"/>
+    <Tunnel _id="In2" inputs="value:csp.value" outputs="value:s_k.value" uid="s_k" uid_parent="fs"/>
+    <Node _name="To More Specific Class" inputs="target class:s_k.value,reference:s_c.value" outputs="specific class reference:s_t.ref,error out:s_t.error out" uid="s_t" uid_parent="fs"/>
+    <Node _name="Property Node" fields="read+InsertedVI" inputs="reference:s_t.ref,error in (no error):s_t.error out" outputs="reference out:,error out:s_i.error out,InsertedVI:s_i.vi" type="{LV.SubPanel}" uid="s_i" uid_parent="fs"/>
+    <Node _name="Property Node" fields="read+Front Panel" inputs="reference:s_i.vi,error in (no error):s_i.error out" outputs="reference out:,error out:s_f.error out,Front Panel:s_f.fp" type="{LV.VI}" uid="s_f" uid_parent="fs"/>
+    <Call target="RemoteVI Panel Controls.vi" inputs="Panel:s_f.fp,error in:s_f.error out" outputs="Controls:s_p.Controls,Panes:s_p.Panes,error out:" uid="s_p" uid_parent="fs"/>
+    <Tunnel _id="Out1" inputs="value:s_p.Controls" mode="concat" outputs="value:subCtls.value" uid="subCtls" uid_parent="fs"/>
+    <Tunnel _id="Out2" inputs="value:s_p.Panes" mode="concat" outputs="value:subPanes.value" uid="subPanes" uid_parent="fs"/>
+  </Structure>
+  <Node _name="Build Array" concat="true" inputs="array:subCtls.value,array:pc.Controls" outputs="appended array:allc.appended array" uid="allc" uid_parent="root"/>
+  <Node _name="Build Array" concat="true" inputs="array:subPanes.value,array:pc.Panes" outputs="appended array:allp.appended array" uid="allp" uid_parent="root"/>
+  <Constant _name="boolean class" outputs="value:cbo.value" type="ref{LV.Boolean}" uid="cbo" uid_parent="root" value=""/>
+  <Structure _name="For Loop" count="" label="Every visible control: under the point? a Boolean?" maxin="" maxout="" uid="fl" uid_parent="root">
+    <Tunnel _id="In1" inputs="value:allc.appended array" mode="index" outputs="value:c.value" uid="c" uid_parent="fl"/>
+    <Tunnel _id="In2" inputs="value:allp.appended array" mode="index" outputs="value:p.value" uid="p" uid_parent="fl"/>
+    <Tunnel _id="In3" inputs="value:dx.x-y" outputs="value:l_dx.value" uid="l_dx" uid_parent="fl"/>
+    <Tunnel _id="In4" inputs="value:dy.x-y" outputs="value:l_dy.value" uid="l_dy" uid_parent="fl"/>
+    <Tunnel _id="In5" inputs="value:vp.fp" outputs="value:l_fp.value" uid="l_fp" uid_parent="fl"/>
+    <Tunnel _id="In6" inputs="value:px.value" outputs="value:l_px.value" uid="l_px" uid_parent="fl"/>
+    <Tunnel _id="In7" inputs="value:py.value" outputs="value:l_py.value" uid="l_py" uid_parent="fl"/>
+    <Tunnel _id="In8" inputs="value:cbo.value" outputs="value:l_cbo.value" uid="l_cbo" uid_parent="fl"/>
+    <ShiftReg uid="sre" uid_parent="fl">
+      <Left inputs="value:pc.error out" outputs="value:le.value" uid="srel" uid_parent="sre"/>
+      <Right inputs="value:sc.error out" outputs="value:lerr.value" uid="srer" uid_parent="sre"/>
+    </ShiftReg>
+    <Node _name="Property Node" fields="read+Visible,read+Position,read+Bounds" inputs="reference:c.value,error in (no error):le.value" outputs="Visible:pn.vis,Position:pn.pos,Bounds:pn.bnd,reference out:,error out:pn.error out" type="{LV.Control}" uid="pn" uid_parent="fl"/>
+    <Node _name="Invoke Node" target="CvtPaneToPanelCoords" type="{LV.Pane}" inputs="reference:p.value,error in (no error):pn.error out,PaneCoords:pn.pos" outputs="reference out:,error out:cv.error out,PanelCoords:cv.pc" uid="cv" uid_parent="fl"/>
+    <Node _name="Invoke Node" target="CvtPanelToScreenCoords" type="{LV.Panel}" inputs="reference:l_fp.value,error in (no error):cv.error out,PanelCoords:cv.pc" outputs="reference out:,error out:sc.error out,ScreenCoords:sc.sc" uid="sc" uid_parent="fl"/>
+    <Node _name="Unbundle By Name" fields="Horizontal,Vertical" inputs="input cluster:sc.sc" outputs="Horizontal:us.h,Vertical:us.v" uid="us" uid_parent="fl"/>
+    <Node _name="Unbundle By Name" fields="Width,Height" inputs="input cluster:pn.bnd" outputs="Width:ub.w,Height:ub.h" uid="ub" uid_parent="fl"/>
+    <Node _name="Add" inputs="x:us.h,y:l_dx.value" outputs="x+y:fx.x+y" uid="fx" uid_parent="fl"/>
+    <Node _name="Add" inputs="x:us.v,y:l_dy.value" outputs="x+y:fy.x+y" uid="fy" uid_parent="fl"/>
+    <Node _name="Add" inputs="x:fx.x+y,y:ub.w" outputs="x+y:fr.x+y" uid="fr" uid_parent="fl"/>
+    <Node _name="Add" inputs="x:fy.x+y,y:ub.h" outputs="x+y:fb.x+y" uid="fb" uid_parent="fl"/>
+    <Node _name="Greater Or Equal?" inputs="x:l_px.value,y:fx.x+y" outputs="x &gt;= y?:i1.v" uid="i1" uid_parent="fl"/>
+    <Node _name="Less?" inputs="x:l_px.value,y:fr.x+y" outputs="x &lt; y?:i2.v" uid="i2" uid_parent="fl"/>
+    <Node _name="Greater Or Equal?" inputs="x:l_py.value,y:fy.x+y" outputs="x &gt;= y?:i3.v" uid="i3" uid_parent="fl"/>
+    <Node _name="Less?" inputs="x:l_py.value,y:fb.x+y" outputs="x &lt; y?:i4.v" uid="i4" uid_parent="fl"/>
+    <Node _name="And" inputs="x:i1.v,y:i2.v" outputs="x .and. y?:a1.v" uid="a1" uid_parent="fl"/>
+    <Node _name="And" inputs="x:i3.v,y:i4.v" outputs="x .and. y?:a2.v" uid="a2" uid_parent="fl"/>
+    <Node _name="And" inputs="x:a1.v,y:a2.v" outputs="x .and. y?:a3.v" uid="a3" uid_parent="fl"/>
+    <Node _name="And" inputs="x:a3.v,y:pn.vis" outputs="x .and. y?:hit.v" uid="hit" uid_parent="fl"/>
+    <Node _name="To More Specific Class" inputs="target class:l_cbo.value,reference:c.value" outputs="specific class reference:,error out:bo.error out" uid="bo" uid_parent="fl"/>
+    <Node _name="Unbundle By Name" fields="status" inputs="input cluster:bo.error out" outputs="status:bos.status" uid="bos" uid_parent="fl"/>
+    <Node _name="Not" inputs="x:bos.status" outputs=".not. x?:isb.v" uid="isb" uid_parent="fl"/>
+    <Tunnel _id="Out1" inputs="value:isb.v" mode="index" cond="hit.v" outputs="value:hits.value" uid="hits" uid_parent="fl"/>
+  </Structure>
+  <Node _name="Close Reference" inputs="reference:vp.fp,error in (no error):lerr.value" outputs="error out:crp.error out" uid="crp" uid_parent="root"/>
+  <Node _name="Array Size" inputs="array:hits.value" outputs="size(s):nh.v" uid="nh" uid_parent="root"/>
+  <Node _name="Greater Than 0?" inputs="x:nh.v" outputs="x &gt; 0?:any.v" uid="any" uid_parent="root"/>
+  <Constant outputs="value:i0.value" type="int32" uid="i0" uid_parent="root" value="0"/>
+  <Node _name="Index Array" inputs="array:hits.value,index:i0.value" outputs="element:first.v" uid="first" uid_parent="root"/>
+  <Node _name="Unbundle By Name" fields="status" inputs="input cluster:crp.error out" outputs="status:es.status" uid="es" uid_parent="root"/>
+  <Node _name="Not" inputs="x:es.status" outputs=".not. x?:ok.v" uid="ok" uid_parent="root"/>
+  <Node _name="And" inputs="x:any.v,y:ok.v" outputs="x .and. y?:found.v" uid="found" uid_parent="root"/>
+  <Node _name="And" inputs="x:found.v,y:first.v" outputs="x .and. y?:isbool.v" uid="isbool" uid_parent="root"/>
+  <Indicator _name="found?" conIdx="4" connection="recommended" description="A visible control holds the point." inputs="value:found.v" type="bool" uid="o_f" uid_parent="root" value="false"/>
+  <Indicator _name="boolean?" conIdx="6" connection="recommended" description="The innermost control under the point is a Boolean." inputs="value:isbool.v" type="bool" uid="o_b" uid_parent="root" value="false"/>
+  <Indicator _name="error out" conIdx="15" connection="recommended" description="The error of a property read or of closing the front panel reference." inputs="value:crp.error out" type="cluster{bool.status,int32.code,string.source}" uid="o_e" uid_parent="root" value="[false,0,]"/>
+</VI>
